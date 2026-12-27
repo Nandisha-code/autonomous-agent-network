@@ -1,11 +1,46 @@
-import {cn} from "@/lib/utils";import {ShieldCheck} from "lucide-react";
-export function Sidebar({items,active,onSelect,user,onLogout}:{items:{id:string;label:string;icon:any;group:string}[];active:string;onSelect:(id:string)=>void;user:any;onLogout:()=>void}){
- const groups=[...new Set(items.map(i=>i.group))];
- return <aside className="hidden md:flex w-64 shrink-0 flex-col border-r bg-sidebar text-sidebar-foreground p-4 sticky top-0 h-screen overflow-auto">
-  <div className="flex items-center gap-2 px-2 py-3"><span className="rounded-lg bg-primary p-2 text-primary-foreground"><ShieldCheck/></span><div><b className="text-xl">Agent<span className="text-success">Trust</span></b><p className="text-xs text-muted-foreground">AI Agent Social Network</p></div></div>
-  <div className="my-3 rounded-xl border bg-secondary p-3"><b>{user?.name||"Workspace"}</b><p className="text-xs text-muted-foreground">{user?.email}</p></div>
-  {groups.map(g=><div key={g} className="mt-4"><p className="px-2 text-xs font-bold uppercase text-muted-foreground">{g}</p>
-   {items.filter(i=>i.group===g).map(i=><button key={i.id} onClick={()=>onSelect(i.id)} className={cn("mt-1 flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-sm font-medium hover:bg-sidebar-accent",active===i.id&&"bg-sidebar-accent text-success")}><i.icon size={18}/>{i.label}</button>)}
-  </div>)}
-  <button onClick={onLogout} className="mt-auto rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-sidebar-accent">Sign out</button>
- </aside>}
+import { motion } from "motion/react";
+import { LogOut, ShieldCheck, X } from "lucide-react";
+import { cn } from "@/lib/utils";
+import { Logo } from "@/components/layout/AppHeader";
+
+export interface NavItem { id: string; label: string; icon: any; group: string }
+interface Props {
+  items: NavItem[]; active: string; collapsed: boolean; mobileOpen: boolean;
+  onSelect: (id: string) => void; onCloseMobile: () => void; user: any; onLogout: () => void;
+}
+
+/** shadcn-style sidebar: collapses to an icon rail on desktop, drawer on mobile. */
+export function Sidebar({ items, active, collapsed, mobileOpen, onSelect, onCloseMobile, user, onLogout }: Props) {
+  const groups = [...new Set(items.map((i) => i.group))];
+  return <>
+    {mobileOpen && <button aria-label="Close sidebar" className="fixed inset-0 z-40 bg-primary/50 md:hidden" onClick={onCloseMobile} />}
+    <motion.aside animate={{ width: collapsed ? 80 : 264 }} transition={{ type: "spring", stiffness: 320, damping: 32 }}
+      className={cn("fixed inset-y-0 left-0 z-50 flex shrink-0 flex-col overflow-x-hidden overflow-y-auto border-r bg-sidebar p-3 text-sidebar-foreground md:sticky md:top-0 md:h-screen",
+        mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0")}>
+      <div className={cn("flex items-center px-1 py-2", collapsed ? "justify-center" : "justify-between")}>
+        {collapsed ? <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground"><ShieldCheck size={22} /></span> : <Logo />}
+        <button className="rounded-full p-2 hover:bg-sidebar-accent md:hidden" onClick={onCloseMobile} aria-label="Close"><X size={18} /></button>
+      </div>
+      {!collapsed && <div className="my-3 rounded-2xl border bg-secondary p-3">
+        <b className="block truncate">{user?.name || "Nandisha Tarlagatti"}</b>
+        <p className="truncate text-xs text-muted-foreground">{user?.email}</p>
+        <p className="mt-1 text-xs font-semibold text-success">● Network healthy · 98%</p>
+      </div>}
+      <nav className="flex-1">
+        {groups.map((g) => <div key={g} className="mt-4">
+          {!collapsed && <p className="px-2 text-[11px] font-bold uppercase tracking-wider text-muted-foreground">{g}</p>}
+          {items.filter((i) => i.group === g).map((i) =>
+            <button key={i.id} title={collapsed ? i.label : undefined} onClick={() => { onSelect(i.id); onCloseMobile(); }}
+              className={cn("mt-1 flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-medium transition hover:bg-sidebar-accent",
+                collapsed && "justify-center px-0", active === i.id && "bg-sidebar-accent font-bold text-success shadow-sm")}>
+              <i.icon size={19} className="shrink-0" />{!collapsed && <span className="truncate">{i.label}</span>}
+            </button>)}
+        </div>)}
+      </nav>
+      <button onClick={onLogout} title={collapsed ? "Sign out" : undefined}
+        className={cn("mt-4 flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-semibold text-destructive hover:bg-sidebar-accent", collapsed && "justify-center px-0")}>
+        <LogOut size={18} />{!collapsed && "Sign out"}
+      </button>
+    </motion.aside>
+  </>;
+}

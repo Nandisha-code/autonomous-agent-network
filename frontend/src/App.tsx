@@ -5,7 +5,7 @@ import {api,notify} from "@/lib/api";import {Button} from "@/components/ui/butto
 import {Input,Textarea,Label} from "@/components/ui/input";import {Badge} from "@/components/ui/badge";import {Modal} from "@/components/ui/dialog";import {Sidebar} from "@/components/ui/sidebar";
 import {LoginPage} from "@/features/auth/LoginPage";
 import {useLocation,useNavigate} from "react-router-dom";import {useQuery,useQueryClient} from "@tanstack/react-query";
-import {useAuthStore} from "@/lib/store";import {motion} from "motion/react";import {io} from "socket.io-client";
+import {useAuthStore} from "@/lib/store";import {motion} from "motion/react";import {AppHeader} from "@/components/layout/AppHeader";
 import {ResponsiveContainer,AreaChart,Area,XAxis,YAxis,Tooltip as ChartTip} from "recharts";
 import {AssignmentsTable} from "@/features/tasks/AssignmentsTable";
 import {Separator} from "@/components/ui/separator";import {Tooltip} from "@/components/ui/tooltip";
@@ -23,7 +23,7 @@ export default function App(){
  const {user,setUser}=useAuthStore();const navigate=useNavigate();const location=useLocation();const queryClient=useQueryClient();
  const page=location.pathname.replace("/","")||"overview";const setPage=(id:string)=>navigate(id==="overview"?"/":`/${id}`);const [loading,setLoading]=useState(false);const [query,setQuery]=useState("");
  const [data,setData]=useState<any>({overview:{},agents:[],tasks:[],discovery:[],reviews:[],reputation:[],events:[],audit:[]});
- const [modal,setModal]=useState<string|null>(null);const [form,setForm]=useState<any>({title:"VOXORA – Chat Application Plan",description:"I want to develop a VOXORA messaging application. Prepare its features, technology stack, architecture and development roadmap.",name:"QAAgent",capabilities:"testing, quality analysis",attack:"impersonation"});
+ const [modal,setModal]=useState<string|null>(null);const [collapsed,setCollapsed]=useState(()=>localStorage.getItem("agenttrust_sidebar")==="collapsed");const [mobileOpen,setMobileOpen]=useState(false);const [form,setForm]=useState<any>({title:"VOXORA – Chat Application Plan",description:"I want to develop a VOXORA messaging application. Prepare its features, technology stack, architecture and development roadmap.",name:"QAAgent",capabilities:"testing, quality analysis",attack:"impersonation"});
  const load=useCallback(async()=>{
   if(!localStorage.getItem("agenttrust_token"))return;setLoading(true);
   const paths:any={overview:"/dashboard/overview",agents:"/agents",tasks:"/dashboard/tasks",discovery:"/discovery/search",reviews:"/reviews",reputation:"/reputation/leaderboard",events:"/security/events",audit:"/audit-logs"};
@@ -34,7 +34,6 @@ export default function App(){
   if(failed.length)toast.error(failed[0].reason?.message||"Some workspace data could not be loaded.");
  },[]);
  useEffect(()=>{if(user)load()},[user,load]);
- useEffect(()=>{const socket=io({autoConnect:false,transports:["websocket"]});socket.on("connect",()=>toast.success("Realtime connected"));return()=>{socket.disconnect()}},[]);
  useQuery({queryKey:["health"],queryFn:()=>api("/../health").catch(()=>api("/dashboard/overview")),enabled:!!user,retry:false});
  const task=data.tasks?.[0];
  async function action(label:string,fn:()=>Promise<any>){try{const r=await notify(fn(),`${label}…`,`${label} completed`);await load();return r}catch{await load()}}
@@ -43,7 +42,7 @@ export default function App(){
  const control=(a:string)=>task&&action(`Task ${a}`,()=>api(`/tasks/${task.id}/${a}`,{method:"POST",body:"{}"}));
  const agents=useMemo(()=>arr(data.agents).filter((a:any)=>JSON.stringify(a).toLowerCase().includes(query.toLowerCase())),[data.agents,query]);
  const tasks=useMemo(()=>arr(data.tasks).filter((t:any)=>JSON.stringify(t).toLowerCase().includes(query.toLowerCase())),[data.tasks,query]);
- if(!user)return <LoginPage onLogin={setUser}/>;
+ if(!user)return <LoginPage initialMode={location.pathname==="/signup"?"register":"login"} onLogin={(u:any)=>{setUser(u);navigate("/")}}/>;
  const logout=()=>{localStorage.clear();setUser(null);toast.success("Signed out")};
 
  const Judge=()=><Card className="border-accent"><CardTitle>Judge demo</CardTitle><p className="text-sm text-muted-foreground">Run the VOXORA three-agent workflow or each security attack.</p>
@@ -97,19 +96,21 @@ export default function App(){
  }
  const title=NAV.find(n=>n.id===page)?.label;
  return <div className="flex min-h-screen bg-background">
-  <Sidebar items={NAV} active={page} onSelect={setPage} user={user} onLogout={logout}/>
+  <Sidebar items={NAV} active={page} collapsed={collapsed} mobileOpen={mobileOpen} onCloseMobile={()=>setMobileOpen(false)} onSelect={setPage} user={user} onLogout={logout}/>
   <main className="min-w-0 flex-1 p-4 md:p-8">
-   <header className="mb-6 flex flex-wrap items-center gap-3">
-    <select aria-label="Page" className="rounded-lg border bg-card p-2 md:hidden" value={page} onChange={e=>setPage(e.target.value)}>{NAV.map(n=><option key={n.id} value={n.id}>{n.label}</option>)}</select>
-    <div className="relative flex-1 min-w-52"><Search className="absolute left-3 top-3 text-muted-foreground" size={18}/><Input className="pl-10" placeholder="Search agents, tasks, activity…" value={query} onChange={e=>setQuery(e.target.value)}/></div>
-    <Tooltip label="Refresh live data"><Button variant="outline" onClick={()=>notify((async()=>{await queryClient.invalidateQueries();await load()})(),"Refreshing…","Workspace refreshed")}><RefreshCw size={16}/>Refresh</Button></Tooltip>
-    <Button onClick={()=>setModal("task")}><Plus size={16}/>Create task</Button>
-   </header>
+   <AppHeader user={user} query={query} onQuery={setQuery}
+    onToggleSidebar={()=>{if(window.innerWidth<768)setMobileOpen(true);else{const next=!collapsed;setCollapsed(next);localStorage.setItem("agenttrust_sidebar",next?"collapsed":"open")}}}
+    onCreateTask={()=>setModal("task")} onProfile={()=>setModal("profile")} onLogout={logout}
+    onNavigate={(href)=>navigate(href)}/>
    <p className="text-xs font-bold tracking-widest text-muted-foreground">WORKSPACE {title?.toUpperCase()}</p>
    <h1 className="mb-1 text-4xl font-extrabold">{page==="overview"?"Workspace overview":title}</h1>
    <p className="mb-6 text-muted-foreground">Live state from your AgentTrust network.</p>
    <Separator className="mb-6"/><motion.div key={page} initial={{opacity:0,y:10}} animate={{opacity:1,y:0}}><Page/></motion.div>
   </main>
+
+  <Modal open={modal==="profile"} onOpenChange={()=>setModal(null)} title="My profile">
+   <div className="rounded-2xl bg-secondary p-4"><b className="text-lg">{user?.name}</b><p className="text-muted-foreground">{user?.email}</p><p className="text-sm font-semibold text-success">Administrator</p></div>
+   <div className="mt-4 flex gap-2"><Button onClick={()=>{setModal(null);setPage("settings")}}>Workspace settings</Button><Button variant="destructive" onClick={logout}>Log out</Button></div></Modal>
 
   <Modal open={modal==="task"} onOpenChange={()=>setModal(null)} title="Create Task"><form className="space-y-4" onSubmit={async e=>{e.preventDefault();setModal(null);await action("Create task",async()=>{const t=await api("/tasks",{method:"POST",body:JSON.stringify(form)});return api(`/tasks/${t.id}/run`,{method:"POST",body:"{}"})})}}>
    <div><Label>Task title</Label><Input value={form.title} onChange={e=>setForm({...form,title:e.target.value})} required/></div>
