@@ -1,0 +1,2 @@
+import {cn} from "@/lib/utils";
+export const Badge=({children,tone="secondary"}:{children:React.ReactNode;tone?:string})=><span className={cn("rounded-full px-2.5 py-1 text-xs font-bold",tone==="success"&&"bg-secondary text-success",tone==="warning"&&"bg-muted text-warning",tone==="danger"&&"bg-muted text-destructive",tone==="secondary"&&"bg-secondary text-secondary-foreground")}>{children}</span>;
