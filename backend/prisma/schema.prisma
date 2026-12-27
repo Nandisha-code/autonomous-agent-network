@@ -23,6 +23,22 @@ enum IdentityStatus {
   REVOKED
 }
 
+enum TaskStatus {
+  DRAFT
+  READY
+  RUNNING
+  PAUSED
+  COMPLETED
+  CANCELLED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
 model User {
   id                  String                 @id @default(uuid()) @db.Uuid
   email               String                 @unique
@@ -38,6 +54,53 @@ model User {
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
   emailTokens         EmailVerificationToken[]
+  tasks               Task[]
+}
+
+model Task {
+  id                 String       @id @default(uuid()) @db.Uuid
+  ownerId            String       @db.Uuid
+  title              String
+  description        String
+  requirements       Json?
+  capabilities       String[]
+  priority           TaskPriority @default(MEDIUM)
+  acceptanceCriteria String?
+  status             TaskStatus   @default(DRAFT)
+  result             Json?
+  createdAt          DateTime     @default(now())
+  updatedAt          DateTime     @updatedAt
+  startedAt          DateTime?
+  pausedAt           DateTime?
+  completedAt        DateTime?
+  cancelledAt        DateTime?
+  owner              User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  timeline           TaskTimeline[]
+  results            TaskResult[]
+  @@index([ownerId])
+  @@index([status])
+  @@index([priority])
+}
+
+model TaskTimeline {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  event     String
+  fromStatus TaskStatus?
+  toStatus  TaskStatus?
+  metadata  Json?
+  createdAt DateTime @default(now())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  @@index([taskId, createdAt])
+}
+
+model TaskResult {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @db.Uuid
+  result    Json
+  createdAt DateTime @default(now())
+  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  @@index([taskId, createdAt])
 }
 
 model Session {
