@@ -6,7 +6,7 @@ const id=()=>crypto.randomUUID();
 const now=()=>new Date().toISOString();
 export class Engine{
  users:any[]=[];agents:Agent[]=[];tasks:Task[]=[];reviews:any[]=[];events:any[]=[];audit:any[]=[];nonces=new Set<string>();sessions=new Map<string,string>();
- constructor(){this.seed()}
+ seeding=false;constructor(){this.seeding=true;this.seed();this.seeding=false}
  log(type:string,detail:any){const e={id:id(),eventType:type,type,detail,createdAt:now()};this.audit.unshift(e);return e}
  seed(){
   const owner={id:"demo-owner",name:"Nandisha Tarlagatti",email:"demo@agenttrust.local",passwordHash:this.hash("demo1234")};this.users.push(owner);
@@ -18,7 +18,7 @@ export class Engine{
  login(email:string,password:string){const u=this.users.find(u=>u.email===email);if(!u||!this.check(password,u.passwordHash))throw Error("Invalid credentials");return this.session(u)}
  session(u:any){const accessToken=crypto.randomBytes(32).toString("hex"),refreshToken=crypto.randomBytes(32).toString("hex");this.sessions.set(accessToken,u.id);return{accessToken,refreshToken,user:{id:u.id,name:u.name,email:u.email}}}
  user(token?:string){const uid=token&&this.sessions.get(token.replace("Bearer ",""));const u=this.users.find(u=>u.id===uid);if(!u)throw Error("Unauthorized");return u}
- createAgent(ownerId:string,data:any){const{publicKey,privateKey}=crypto.generateKeyPairSync("ed25519");const owner=this.users.find(u=>u.id===ownerId);const a:Agent={id:id(),name:data.name,agentType:data.agentType||"general",description:data.description||"",capabilities:data.capabilities||[],permissions:data.permissions||["read-tasks"],ownerId,ownerEmail:owner?.email||"",status:"ACTIVE",trust:data.trust??80,publicKey:publicKey.export({type:"spki",format:"pem"}).toString(),privateKey:privateKey.export({type:"pkcs8",format:"pem"}).toString(),verified:true,history:[]};this.agents.push(a);this.log("agent.registered",{agentId:a.id});if(owner)notifyUser(ownerId,"Agent registered",`${a.name} is verified and ready.`,"success","/agents");return this.publicAgent(a)}
+ createAgent(ownerId:string,data:any){const{publicKey,privateKey}=crypto.generateKeyPairSync("ed25519");const owner=this.users.find(u=>u.id===ownerId);const a:Agent={id:id(),name:data.name,agentType:data.agentType||"general",description:data.description||"",capabilities:data.capabilities||[],permissions:data.permissions||["read-tasks"],ownerId,ownerEmail:owner?.email||"",status:"ACTIVE",trust:data.trust??80,publicKey:publicKey.export({type:"spki",format:"pem"}).toString(),privateKey:privateKey.export({type:"pkcs8",format:"pem"}).toString(),verified:true,history:[]};this.agents.push(a);this.log("agent.registered",{agentId:a.id});if(owner&&!this.seeding)notifyUser(ownerId,"Agent registered",`${a.name} is verified and ready.`,"success","/agents");return this.publicAgent(a)}
  publicAgent(a:Agent){const{privateKey,...rest}=a;return{...rest,reputationScore:a.trust}}
  sign(a:Agent,message:string,nonce:string,timestamp:number){return crypto.sign(null,Buffer.from(`${a.id}.${timestamp}.${nonce}.${message}`),a.privateKey!).toString("base64")}
  verify(agentId:string,message:string,nonce:string,timestamp:number,signature:string){const a=this.agents.find(x=>x.id===agentId);if(!a||!a.verified)return false;if(Math.abs(Date.now()-timestamp)>300000||this.nonces.has(nonce))return false;const ok=crypto.verify(null,Buffer.from(`${agentId}.${timestamp}.${nonce}.${message}`),a.publicKey,Buffer.from(signature,"base64"));if(ok)this.nonces.add(nonce);return ok}
