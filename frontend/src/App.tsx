@@ -11,6 +11,8 @@ import api from "./lib/axios";
 import { AppLayout } from "./components/layout/AppLayout";
 import { WorkspacePage } from "./pages/WorkspacePage";
 import "./App.css";
+import {ToastContainer} from "react-toastify";
+import "react-toastify/dist/ReactToastify.css";
 
 function App() {
   const [authenticated, setAuthenticated] = useState(() =>
@@ -25,11 +27,10 @@ function App() {
   };
   if (!authenticated)
     return <AuthScreen onAuthenticated={() => setAuthenticated(true)} />;
-  return (
-    <AppLayout active={page} onNavigate={setPage} onLogout={logout}>
+  return (<><ToastContainer position="top-right"/><AppLayout active={page} onNavigate={setPage} onLogout={logout}>
       <WorkspacePage page={page} onNavigate={setPage} />
-    </AppLayout>
-  );
+    </AppLayout></>);
+
 }
 
 function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
