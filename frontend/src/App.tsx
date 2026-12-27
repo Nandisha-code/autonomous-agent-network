@@ -30,8 +30,8 @@ export default function App(){
   const results=await Promise.allSettled(Object.values(paths).map((p:any)=>api(p)));
   const next:any={...data};Object.keys(paths).forEach((k,i)=>{if(results[i].status==="fulfilled")next[k]=(results[i] as any).value});
   setData(next);setLoading(false);
-  const failed=results.filter(r=>r.status==="rejected").length;
-  if(failed===results.length)toast.error("Backend not reachable. Start backend on port 5000, then refresh.");
+  const failed=results.filter(r=>r.status==="rejected") as PromiseRejectedResult[];
+  if(failed.length)toast.error(failed[0].reason?.message||"Some workspace data could not be loaded.");
  },[]);
  useEffect(()=>{if(user)load()},[user,load]);
  useEffect(()=>{const socket=io({autoConnect:false,transports:["websocket"]});socket.on("connect",()=>toast.success("Realtime connected"));return()=>{socket.disconnect()}},[]);
