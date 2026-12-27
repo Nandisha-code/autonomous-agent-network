@@ -5,6 +5,7 @@ import * as c from "./security.controller";
 const r = Router();
 r.use(requireAuth);
 r.get("/events", asyncHandler(c.events));
+r.post("/attacks/:type", asyncHandler(c.attack));
 r.get("/events/:eventId", asyncHandler(c.event));
 r.post("/identity/verify", asyncHandler(c.verifyIdentity));
 r.post("/reviews/check", asyncHandler(c.checkReview));

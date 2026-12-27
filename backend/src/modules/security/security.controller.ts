@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import { sendResponse } from "../../utils/api-response";
 import * as s from "./security.service";
+import { runAttack } from "./attack.service";
 export const events = async (_r: Request, x: Response) =>
   sendResponse(x, await s.events());
 export const event = async (r: Request, x: Response) =>
@@ -17,3 +18,5 @@ export const suspend = async (r: Request, x: Response) =>
   sendResponse(x, await s.suspend(String(r.params.agentId)));
 export const restore = async (r: Request, x: Response) =>
   sendResponse(x, await s.restore(String(r.params.agentId)));
+export const attack = async (r: Request, x: Response) =>
+  sendResponse(x, await runAttack(r.user!.id, String(r.params.type)));

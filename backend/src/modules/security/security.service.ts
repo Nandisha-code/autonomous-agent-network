@@ -5,8 +5,20 @@ export async function recordPenalty(agentId: string, eventType: string, delta: n
   await prisma.reputationEvent.upsert({ where: { agentId_eventType_sourceId: { agentId, eventType, sourceId: sourceId || event.id } }, create: { agentId, eventType, delta, sourceId: sourceId || event.id, details: details as never }, update: {} });
   return event;
 }
-export const events = () =>
-  prisma.securityEvent.findMany({ orderBy: { createdAt: "desc" } });
+export async function events() {
+  const rows = await prisma.securityEvent.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
+  return rows.map((e) => {
+    const d = (e.details || {}) as Record<string, unknown>;
+    return {
+      ...e,
+      type: (d.attackType as string) || e.eventType.toLowerCase(),
+      attackType: (d.attackType as string) || e.eventType.toLowerCase(),
+      status: (d.status as string) || e.status,
+      response: (d.response as string) || e.eventType,
+      reputationImpact: (d.reputationImpact as number) ?? 0,
+    };
+  });
+}
 export async function event(id: string) {
   const e = await prisma.securityEvent.findUnique({ where: { id } });
   if (!e) throw new AppError("Security event not found", 404, "NOT_FOUND");
