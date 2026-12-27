@@ -1,0 +1,22 @@
+@import "tailwindcss";
+@import "react-toastify/dist/ReactToastify.css";
+:root{
+ --background:#f7f3ea;--foreground:#12333a;--card:#fffdf7;--card-foreground:#12333a;
+ --primary:#0b3b42;--primary-foreground:#fffdf7;--secondary:#e7f0e9;--secondary-foreground:#0b3b42;
+ --accent:#b8862b;--accent-foreground:#fffdf7;--muted:#eee8da;--muted-foreground:#687a7d;
+ --border:#ddd5c3;--input:#ddd5c3;--ring:#178a6c;--success:#178a6c;--warning:#b8862b;--destructive:#b42318;
+ --sidebar:#fffdf7;--sidebar-foreground:#12333a;--sidebar-accent:#e7f0e9;--radius:.9rem;
+ --font-sans:Inter,ui-sans-system,system-ui,sans-serif;
+}
+@theme inline{
+ --color-background:var(--background);--color-foreground:var(--foreground);--color-card:var(--card);
+ --color-card-foreground:var(--card-foreground);--color-primary:var(--primary);--color-primary-foreground:var(--primary-foreground);
+ --color-secondary:var(--secondary);--color-secondary-foreground:var(--secondary-foreground);--color-accent:var(--accent);
+ --color-accent-foreground:var(--accent-foreground);--color-muted:var(--muted);--color-muted-foreground:var(--muted-foreground);
+ --color-border:var(--border);--color-input:var(--input);--color-ring:var(--ring);--color-success:var(--success);
+ --color-warning:var(--warning);--color-destructive:var(--destructive);--color-sidebar:var(--sidebar);
+ --color-sidebar-foreground:var(--sidebar-foreground);--color-sidebar-accent:var(--sidebar-accent);
+ --radius-lg:var(--radius);--font-sans:var(--font-sans);
+}
+*{border-color:var(--border)}body{margin:0;background:var(--background);color:var(--foreground);font-family:var(--font-sans)}
+.Toastify__toast{border-radius:var(--radius);background:var(--card);color:var(--card-foreground)}
