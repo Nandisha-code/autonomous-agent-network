@@ -1,6 +1,7 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
 import { rankAgents } from "./matching.engine";
+import { trustByAgent } from "../agents/agent.presenter";
 type DiscoveryInput = {
   capabilities?: string[];
   permissions?: string[];
@@ -24,7 +25,19 @@ async function candidates() {
   });
 }
 export async function search(input: DiscoveryInput) {
-  return rankAgents(await candidates(), input).slice(0, limit(input.limit));
+  const ranked = rankAgents(await candidates(), input).slice(0, limit(input.limit));
+  const trust = await trustByAgent(ranked.map((r) => r.agent.id));
+  return ranked.map((r) => {
+    const score = trust.get(r.agent.id) ?? 50;
+    return {
+      ...r,
+      agentId: r.agent.id,
+      name: r.agent.name,
+      trust: score,
+      match: r.score,
+      reason: `Capability match ${r.matchedCapabilities.join(", ") || "general"}, trust ${score}, status ${r.agent.status}`,
+    };
+  });
 }
 export async function match(
   userId: string,

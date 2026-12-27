@@ -1,6 +1,7 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
 import { calculate } from "./score.engine";
+import { presentAgents } from "../agents/agent.presenter";
 export async function recordReputationEvent(agentId: string, eventType: string, delta: number, details?: unknown, sourceId?: string) {
   if (!sourceId) return prisma.reputationEvent.create({ data: { agentId, eventType, delta, details: details as never } });
   return prisma.reputationEvent.upsert({ where: { agentId_eventType_sourceId: { agentId, eventType, sourceId } }, create: { agentId, eventType, delta, sourceId, details: details as never }, update: {} });
@@ -60,11 +61,15 @@ export const history = (id: string) =>
     orderBy: { createdAt: "desc" },
   });
 export async function leaderboard() {
-  return prisma.reputationSnapshot.findMany({
-    distinct: ["agentId"],
-    orderBy: { score: "desc" },
-    take: 50,
+  const agents = await prisma.agent.findMany({
+    where: { status: "ACTIVE" },
+    include: {
+      owner: { select: { id: true, name: true, email: true } },
+      identity: { select: { status: true } },
+    },
   });
+  const presented = await presentAgents(agents);
+  return presented.sort((a, b) => b.trust - a.trust).slice(0, 50);
 }
 export async function badges(id: string) {
   const p = await profile(id);
