@@ -1,381 +1,183 @@
-import { useState } from 'react';
-import type { FormEvent } from 'react';
+import { useState } from "react";
+import type { FormEvent } from "react";
 import {
-  Activity,
   ArrowUpRight,
-  Bot,
-  Check,
   Fingerprint,
-  LayoutDashboard,
   LockKeyhole,
-  Search,
   ShieldCheck,
   UserPlus,
-  Users,
-} from 'lucide-react';
-import api from './lib/axios';
-import './App.css';
+} from "lucide-react";
+import api from "./lib/axios";
+import { AppLayout } from "./components/layout/AppLayout";
+import { WorkspacePage } from "./pages/WorkspacePage";
+import "./App.css";
 
 function App() {
   const [authenticated, setAuthenticated] = useState(() =>
-    Boolean(localStorage.getItem('agenttrust_access_token'))
+    Boolean(localStorage.getItem("agenttrust_access_token")),
   );
-  const [page, setPage] = useState<'login' | 'signup'>('login');
+  const [page, setPage] = useState("dashboard");
+  const logout = () => {
+    localStorage.removeItem("agenttrust_access_token");
+    localStorage.removeItem("agenttrust_refresh_token");
+    localStorage.removeItem("agenttrust_user");
+    setAuthenticated(false);
+  };
   if (!authenticated)
-    return page === 'login' ? (
-      <LoginPage
-        onLogin={() => setAuthenticated(true)}
-        onSignup={() => setPage('signup')}
-      />
-    ) : (
-      <SignupPage
-        onLogin={() => setAuthenticated(true)}
-        onLoginPage={() => setPage('login')}
-      />
-    );
+    return <AuthScreen onAuthenticated={() => setAuthenticated(true)} />;
   return (
-    <Dashboard
-      onLogout={() => {
-        localStorage.removeItem('agenttrust_access_token');
-        localStorage.removeItem('agenttrust_refresh_token');
-        localStorage.removeItem('agenttrust_user');
-        setAuthenticated(false);
-      }}
+    <AppLayout active={page} onNavigate={setPage} onLogout={logout}>
+      <WorkspacePage page={page} onNavigate={setPage} />
+    </AppLayout>
+  );
+}
+
+function AuthScreen({ onAuthenticated }: { onAuthenticated: () => void }) {
+  const [signup, setSignup] = useState(false);
+  return (
+    <AuthForm
+      signup={signup}
+      onToggle={() => setSignup(!signup)}
+      onAuthenticated={onAuthenticated}
     />
   );
 }
-
-function LoginPage({
-  onLogin,
-  onSignup,
+function AuthForm({
+  signup,
+  onToggle,
+  onAuthenticated,
 }: {
-  onLogin: () => void;
-  onSignup: () => void;
+  signup: boolean;
+  onToggle: () => void;
+  onAuthenticated: () => void;
 }) {
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
+  const [error, setError] = useState("");
   async function submit(event: FormEvent) {
     event.preventDefault();
-    setError('');
+    setError("");
+    if (signup && password !== confirm) {
+      setError("Passwords do not match.");
+      return;
+    }
     setLoading(true);
     try {
-      const response = await api.post('/auth/login', { email, password });
-      const { user, accessToken, refreshToken } = response.data.data;
-      localStorage.setItem('agenttrust_access_token', accessToken);
-      localStorage.setItem('agenttrust_refresh_token', refreshToken);
-      localStorage.setItem('agenttrust_user', JSON.stringify(user));
-      onLogin();
-    } catch (requestError: any) {
+      const response = await api.post(
+        signup ? "/auth/register" : "/auth/login",
+        signup ? { name, email, password } : { email, password },
+      );
+      const data = response.data.data;
+      localStorage.setItem("agenttrust_access_token", data.accessToken);
+      localStorage.setItem("agenttrust_refresh_token", data.refreshToken);
+      localStorage.setItem("agenttrust_user", JSON.stringify(data.user));
+      onAuthenticated();
+    } catch (e: any) {
       setError(
-        requestError.response?.data?.message ||
-          requestError.response?.data?.error?.message ||
-          'Unable to sign in. Check your details and try again.'
+        e.response?.data?.message ||
+          "Unable to complete your request. Try again.",
       );
     } finally {
       setLoading(false);
     }
   }
-
   return (
-    <div className="login-page">
-      <div className="login-brand">
-        <div className="brand-mark">
-          <Fingerprint size={21} />
-        </div>
+    <div className="auth-page">
+      <div className="auth-brand">
+        <span className="brand-mark">
+          <Fingerprint size={20} />
+        </span>
         <span>
           Agent<span>Trust</span>
         </span>
       </div>
-      <div className="login-decoration login-decoration-one" />
-      <div className="login-decoration login-decoration-two" />
-      <main className="login-card">
-        <div className="login-card-heading">
-          <div className="login-icon">
-            <ShieldCheck size={22} />
-          </div>
-          <p className="eyebrow">WELCOME BACK</p>
-          <h1>Sign in to your workspace</h1>
+      <div className="auth-orbit orbit-one" />
+      <div className="auth-orbit orbit-two" />
+      <main className="auth-card">
+        <div className="auth-heading">
+          <span className="auth-icon">
+            {signup ? <UserPlus size={21} /> : <ShieldCheck size={21} />}
+          </span>
+          <span className="eyebrow">
+            {signup ? "JOIN THE NETWORK" : "SECURE WORKSPACE ACCESS"}
+          </span>
+          <h1>{signup ? "Create your workspace" : "Welcome back"}</h1>
           <p>
-            Manage your agents, monitor trust and orchestrate work from one
-            secure place.
+            {signup
+              ? "Build a trusted home for your autonomous agents."
+              : "Manage agents, monitor trust and orchestrate work from one place."}
           </p>
         </div>
-        <form onSubmit={submit} className="login-form">
-          <label>
-            Email address
-            <input
-              type="email"
-              value={email}
-              onChange={(event) => setEmail(event.target.value)}
-              placeholder="you@company.com"
-              autoComplete="email"
-              required
-            />
-          </label>
-          <label>
-            Password
-            <div className="password-input">
+        <form onSubmit={submit}>
+          {signup && (
+            <label>
+              Your name
               <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="Enter your password"
-                autoComplete="current-password"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Jordan Davis"
                 required
               />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-          </label>
-          <div className="login-options">
-            <label className="remember">
-              <input type="checkbox" /> <span>Remember me</span>
             </label>
-            <button type="button" className="forgot-button">
-              Forgot password?
-            </button>
-          </div>
-          {error && (
-            <div className="login-error" role="alert">
-              {error}
-            </div>
           )}
-          <button
-            className="button-primary login-submit"
-            type="submit"
-            disabled={loading}
-          >
-            {loading ? 'Signing in…' : 'Sign in'}
-            <ArrowUpRight size={16} />
-          </button>
-        </form>
-        <div className="login-divider">
-          <span>
-            <LockKeyhole size={12} /> SECURE ACCESS
-          </span>
-        </div>
-        <p className="login-footer">
-          New to AgentTrust?{' '}
-          <button type="button" onClick={onSignup}>
-            Create an account
-          </button>
-        </p>
-      </main>
-      <p className="login-legal">
-        By continuing, you agree to our Terms of Service and Privacy Policy.
-      </p>
-    </div>
-  );
-}
-
-function SignupPage({
-  onLogin,
-  onLoginPage,
-}: {
-  onLogin: () => void;
-  onLoginPage: () => void;
-}) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
-
-  async function submit(event: FormEvent) {
-    event.preventDefault();
-    setError('');
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
-      return;
-    }
-    if (password !== confirmPassword) {
-      setError('Passwords do not match.');
-      return;
-    }
-    setLoading(true);
-    try {
-      const response = await api.post('/auth/register', {
-        name,
-        email,
-        password,
-      });
-      const { user, accessToken, refreshToken } = response.data.data;
-      localStorage.setItem('agenttrust_access_token', accessToken);
-      localStorage.setItem('agenttrust_refresh_token', refreshToken);
-      localStorage.setItem('agenttrust_user', JSON.stringify(user));
-      onLogin();
-    } catch (requestError: any) {
-      setError(
-        requestError.response?.data?.message ||
-          requestError.response?.data?.error?.message ||
-          'Unable to create your account. Please try again.'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }
-
-  return (
-    <div className="login-page signup-page">
-      <div className="login-brand">
-        <div className="brand-mark">
-          <Fingerprint size={21} />
-        </div>
-        <span>
-          Agent<span>Trust</span>
-        </span>
-      </div>
-      <div className="login-decoration login-decoration-one" />
-      <div className="login-decoration login-decoration-two" />
-      <main className="login-card">
-        <div className="login-card-heading">
-          <div className="login-icon">
-            <UserPlus size={22} />
-          </div>
-          <p className="eyebrow">JOIN THE NETWORK</p>
-          <h1>Create your workspace</h1>
-          <p>
-            Build a trusted home for your autonomous agents and collaborations.
-          </p>
-        </div>
-        <form onSubmit={submit} className="login-form">
-          <label>
-            Your name
-            <input
-              type="text"
-              value={name}
-              onChange={(event) => setName(event.target.value)}
-              placeholder="Jordan Davis"
-              autoComplete="name"
-              required
-            />
-          </label>
           <label>
             Email address
             <input
               type="email"
               value={email}
-              onChange={(event) => setEmail(event.target.value)}
+              onChange={(e) => setEmail(e.target.value)}
               placeholder="you@company.com"
-              autoComplete="email"
               required
             />
           </label>
           <label>
             Password
-            <div className="password-input">
-              <input
-                type={showPassword ? 'text' : 'password'}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder="At least 8 characters"
-                autoComplete="new-password"
-                required
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-              >
-                {showPassword ? 'Hide' : 'Show'}
-              </button>
-            </div>
-          </label>
-          <label>
-            Confirm password
             <input
-              type={showPassword ? 'text' : 'password'}
-              value={confirmPassword}
-              onChange={(event) => setConfirmPassword(event.target.value)}
-              placeholder="Repeat your password"
-              autoComplete="new-password"
+              type="password"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 8 characters"
+              minLength={8}
               required
             />
           </label>
-          {error && (
-            <div className="login-error" role="alert">
-              {error}
-            </div>
+          {signup && (
+            <label>
+              Confirm password
+              <input
+                type="password"
+                value={confirm}
+                onChange={(e) => setConfirm(e.target.value)}
+                placeholder="Repeat your password"
+                required
+              />
+            </label>
           )}
-          <button
-            className="button-primary login-submit"
-            type="submit"
-            disabled={loading}
-          >
-            {loading ? 'Creating account…' : 'Create account'}
+          {error && <div className="auth-error">{error}</div>}
+          <button className="auth-submit" disabled={loading}>
+            {loading ? "Working..." : signup ? "Create account" : "Sign in"}
             <ArrowUpRight size={16} />
           </button>
         </form>
-        <div className="login-divider">
+        <div className="auth-divider">
           <span>
-            <LockKeyhole size={12} /> SECURE REGISTRATION
+            <LockKeyhole size={12} /> ENCRYPTED ACCESS
           </span>
         </div>
-        <p className="login-footer">
-          Already have an account?{' '}
-          <button type="button" onClick={onLoginPage}>
-            Sign in
+        <p className="auth-switch">
+          {signup ? "Already have an account?" : "New to AgentTrust?"}{" "}
+          <button onClick={onToggle}>
+            {signup ? "Sign in" : "Create an account"}
           </button>
         </p>
       </main>
-      <p className="login-legal">
-        By continuing, you agree to our Terms of Service and Privacy Policy.
+      <p className="auth-legal">
+        AgentTrust · Secure infrastructure for trusted autonomous collaboration
       </p>
     </div>
   );
 }
-
-function Dashboard({ onLogout }: { onLogout: () => void }) {
-  return (
-    <div className="dashboard-placeholder">
-      <header className="dashboard-header">
-        <div className="login-brand">
-          <div className="brand-mark">
-            <Fingerprint size={21} />
-          </div>
-          <span>
-            Agent<span>Trust</span>
-          </span>
-        </div>
-        <button className="logout-button" onClick={onLogout}>
-          Sign out
-        </button>
-      </header>
-      <main className="dashboard-main">
-        <p className="eyebrow">YOUR WORKSPACE</p>
-        <h1>Welcome to AgentTrust</h1>
-        <p className="subtitle">
-          Your secure agent network is ready to orchestrate.
-        </p>
-        <div className="dashboard-cards">
-          <div>
-            <Bot size={20} />
-            <strong>3 active agents</strong>
-            <span>Manage your registered agents</span>
-          </div>
-          <div>
-            <ShieldCheck size={20} />
-            <strong>94.8 trust score</strong>
-            <span>Network health is excellent</span>
-          </div>
-          <div>
-            <Check size={20} />
-            <strong>283 tasks completed</strong>
-            <span>Verified outcomes this month</span>
-          </div>
-        </div>
-      </main>
-    </div>
-  );
-}
-
 export default App;

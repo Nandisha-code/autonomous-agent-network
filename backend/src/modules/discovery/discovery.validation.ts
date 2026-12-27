@@ -1,4 +1,4 @@
-import { z } from 'zod';
+import { z } from "zod";
 const query = z.object({
   capabilities: z.string().optional(),
   permissions: z.string().optional(),

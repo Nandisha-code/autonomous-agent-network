@@ -12,10 +12,15 @@ router.get("/:taskId", validate(v.idSchema), asyncHandler(c.get));
 router.patch("/:taskId", validate(v.updateSchema), asyncHandler(c.update));
 router.delete("/:taskId", validate(v.idSchema), asyncHandler(c.remove));
 router.post("/:taskId/start", validate(v.idSchema), asyncHandler(c.start));
+router.post("/:taskId/understand", validate(v.idSchema), asyncHandler(c.understand));
 router.post("/:taskId/pause", validate(v.idSchema), asyncHandler(c.pause));
 router.post("/:taskId/resume", validate(v.idSchema), asyncHandler(c.resume));
 router.post("/:taskId/cancel", validate(v.idSchema), asyncHandler(c.cancel));
 router.get("/:taskId/timeline", validate(v.idSchema), asyncHandler(c.timeline));
 router.get("/:taskId/results", validate(v.idSchema), asyncHandler(c.results));
-router.post("/:taskId/results", validate(v.resultSchema), asyncHandler(c.addResult));
+router.post(
+  "/:taskId/results",
+  validate(v.resultSchema),
+  asyncHandler(c.addResult),
+);
 export default router;

@@ -1,0 +1,11 @@
+import { Router } from "express";
+import { requireAuth } from "../../middleware/auth.middleware";
+import { asyncHandler } from "../../utils/async-handler";
+import * as controller from "./dashboard.controller";
+const router = Router();
+router.use(requireAuth);
+router.get("/overview", asyncHandler(controller.overview));
+router.get("/agents", asyncHandler(controller.agents));
+router.get("/tasks", asyncHandler(controller.tasks));
+router.get("/activity", asyncHandler(controller.activity));
+export default router;

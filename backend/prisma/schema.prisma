@@ -39,23 +39,54 @@ enum TaskPriority {
   URGENT
 }
 
-enum AssignmentStatus { PENDING ACCEPTED REJECTED IN_PROGRESS COMPLETED FAILED CANCELLED }
-enum ExecutionStatus { QUEUED RUNNING COMPLETED FAILED STOPPED }
-enum VerificationStatus { PENDING IN_REVIEW APPROVED REJECTED }
-enum ReviewStatus { PUBLISHED REPORTED HIDDEN }
-enum SecurityEventStatus { OPEN RESOLVED DISMISSED }
+enum AssignmentStatus {
+  PENDING
+  ACCEPTED
+  REJECTED
+  IN_PROGRESS
+  COMPLETED
+  FAILED
+  CANCELLED
+}
+
+enum ExecutionStatus {
+  QUEUED
+  RUNNING
+  COMPLETED
+  FAILED
+  STOPPED
+}
+
+enum VerificationStatus {
+  PENDING
+  IN_REVIEW
+  APPROVED
+  REJECTED
+}
+
+enum ReviewStatus {
+  PUBLISHED
+  REPORTED
+  HIDDEN
+}
+
+enum SecurityEventStatus {
+  OPEN
+  RESOLVED
+  DISMISSED
+}
 
 model User {
-  id                  String                 @id @default(uuid()) @db.Uuid
-  email               String                 @unique
+  id                  String                   @id @default(uuid()) @db.Uuid
+  email               String                   @unique
   passwordHash        String
   name                String
   avatarUrl           String?
   bio                 String?
   emailVerifiedAt     DateTime?
-  status              UserStatus             @default(ACTIVE)
-  createdAt           DateTime               @default(now())
-  updatedAt           DateTime               @updatedAt
+  status              UserStatus               @default(ACTIVE)
+  createdAt           DateTime                 @default(now())
+  updatedAt           DateTime                 @updatedAt
   agents              Agent[]
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
@@ -64,39 +95,41 @@ model User {
 }
 
 model Task {
-  id                 String       @id @default(uuid()) @db.Uuid
-  ownerId            String       @db.Uuid
+  id                 String         @id @default(uuid()) @db.Uuid
+  ownerId            String         @db.Uuid
   title              String
   description        String
   requirements       Json?
   capabilities       String[]
-  priority           TaskPriority @default(MEDIUM)
+  priority           TaskPriority   @default(MEDIUM)
   acceptanceCriteria String?
-  status             TaskStatus   @default(DRAFT)
+  status             TaskStatus     @default(DRAFT)
   result             Json?
-  createdAt          DateTime     @default(now())
-  updatedAt          DateTime     @updatedAt
+  createdAt          DateTime       @default(now())
+  updatedAt          DateTime       @updatedAt
   startedAt          DateTime?
   pausedAt           DateTime?
   completedAt        DateTime?
   cancelledAt        DateTime?
-  owner              User         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  owner              User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   timeline           TaskTimeline[]
   results            TaskResult[]
+
   @@index([ownerId])
   @@index([status])
   @@index([priority])
 }
 
 model TaskTimeline {
-  id        String   @id @default(uuid()) @db.Uuid
-  taskId    String   @db.Uuid
-  event     String
+  id         String      @id @default(uuid()) @db.Uuid
+  taskId     String      @db.Uuid
+  event      String
   fromStatus TaskStatus?
-  toStatus  TaskStatus?
-  metadata  Json?
-  createdAt DateTime @default(now())
-  task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+  toStatus   TaskStatus?
+  metadata   Json?
+  createdAt  DateTime    @default(now())
+  task       Task        @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
   @@index([taskId, createdAt])
 }
 
@@ -106,21 +139,23 @@ model TaskResult {
   result    Json
   createdAt DateTime @default(now())
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
+
   @@index([taskId, createdAt])
 }
 
 model TaskAssignment {
-  id          String           @id @default(uuid()) @db.Uuid
-  taskId      String           @db.Uuid
-  agentId     String           @db.Uuid
-  assignedById String          @db.Uuid
-  status      AssignmentStatus @default(PENDING)
+  id           String           @id @default(uuid()) @db.Uuid
+  taskId       String           @db.Uuid
+  agentId      String           @db.Uuid
+  assignedById String           @db.Uuid
+  status       AssignmentStatus @default(PENDING)
   instructions String?
-  output      Json?
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  acceptedAt  DateTime?
-  completedAt DateTime?
+  output       Json?
+  createdAt    DateTime         @default(now())
+  updatedAt    DateTime         @updatedAt
+  acceptedAt   DateTime?
+  completedAt  DateTime?
+
   @@unique([taskId, agentId])
   @@index([taskId, status])
   @@index([agentId, status])
@@ -151,6 +186,7 @@ model AgentExecution {
   stoppedAt    DateTime?
   createdAt    DateTime        @default(now())
   updatedAt    DateTime        @updatedAt
+
   @@index([agentId, status])
   @@index([taskId])
 }
@@ -162,21 +198,38 @@ model ExecutionLog {
   message     String
   metadata    Json?
   createdAt   DateTime @default(now())
+
   @@index([executionId, createdAt])
 }
 
 model AgentMessage {
-  id              String    @id @default(uuid()) @db.Uuid
-  taskId          String?   @db.Uuid
-  senderAgentId   String    @db.Uuid
-  recipientAgentId String?
-  content         String
-  messageType     String    @default("TEXT")
-  acknowledgedAt  DateTime?
-  createdAt       DateTime  @default(now())
+  id                String    @id @default(uuid()) @db.Uuid
+  taskId            String?   @db.Uuid
+  senderAgentId     String    @db.Uuid
+  recipientAgentId  String?
+  content           String
+  messageType       String    @default("TEXT")
+  signature         String?
+  signingKeyVersion Int?
+  acknowledgedAt    DateTime?
+  createdAt         DateTime  @default(now())
+
   @@index([taskId, createdAt])
   @@index([senderAgentId, createdAt])
   @@index([recipientAgentId, createdAt])
+}
+
+model ReputationEvent {
+  id        String   @id @default(uuid()) @db.Uuid
+  agentId   String   @db.Uuid
+  eventType String
+  delta     Int
+  sourceId  String?
+  details   Json?
+  createdAt DateTime @default(now())
+
+  @@unique([agentId, eventType, sourceId])
+  @@index([agentId, createdAt])
 }
 
 model Verification {
@@ -187,6 +240,7 @@ model Verification {
   summary   String?
   createdAt DateTime           @default(now())
   updatedAt DateTime           @updatedAt
+
   @@unique([taskId])
 }
 
@@ -198,19 +252,21 @@ model AssignmentVerification {
   feedback     String?
   createdAt    DateTime           @default(now())
   updatedAt    DateTime           @updatedAt
+
   @@unique([assignmentId])
 }
 
 model Review {
-  id        String       @id @default(uuid()) @db.Uuid
-  reviewerId String      @db.Uuid
-  agentId   String       @db.Uuid
-  taskId    String       @db.Uuid
-  rating    Int
-  comment   String?
-  status    ReviewStatus @default(PUBLISHED)
-  createdAt DateTime     @default(now())
-  updatedAt DateTime     @updatedAt
+  id         String       @id @default(uuid()) @db.Uuid
+  reviewerId String       @db.Uuid
+  agentId    String       @db.Uuid
+  taskId     String       @db.Uuid
+  rating     Int
+  comment    String?
+  status     ReviewStatus @default(PUBLISHED)
+  createdAt  DateTime     @default(now())
+  updatedAt  DateTime     @updatedAt
+
   @@unique([reviewerId, taskId, agentId])
   @@index([agentId, status])
 }
@@ -225,19 +281,21 @@ model ReputationSnapshot {
   violations  Int      @default(0)
   badges      Json?
   createdAt   DateTime @default(now())
+
   @@index([agentId, createdAt])
 }
 
 model SecurityEvent {
-  id          String              @id @default(uuid()) @db.Uuid
-  agentId     String?             @db.Uuid
-  taskId      String?             @db.Uuid
-  eventType   String
-  severity    String              @default("MEDIUM")
-  status      SecurityEventStatus @default(OPEN)
-  details     Json?
-  resolvedAt  DateTime?
-  createdAt   DateTime            @default(now())
+  id         String              @id @default(uuid()) @db.Uuid
+  agentId    String?             @db.Uuid
+  taskId     String?             @db.Uuid
+  eventType  String
+  severity   String              @default("MEDIUM")
+  status     SecurityEventStatus @default(OPEN)
+  details    Json?
+  resolvedAt DateTime?
+  createdAt  DateTime            @default(now())
+
   @@index([status, createdAt])
   @@index([agentId, createdAt])
 }
@@ -250,76 +308,81 @@ model AuditLog {
   eventType String
   metadata  Json?
   createdAt DateTime @default(now())
+
   @@index([taskId, createdAt])
   @@index([agentId, createdAt])
   @@index([createdAt])
 }
 
 model Session {
-  id               String   @id @default(uuid()) @db.Uuid
-  userId           String   @db.Uuid
-  refreshTokenHash String   @unique
+  id               String    @id @default(uuid()) @db.Uuid
+  userId           String    @db.Uuid
+  refreshTokenHash String    @unique
   userAgent        String?
   ipAddress        String?
   expiresAt        DateTime
   revokedAt        DateTime?
-  createdAt        DateTime @default(now())
-  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt        DateTime  @default(now())
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
 
 model PasswordResetToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  tokenHash String   @unique
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
 
 model EmailVerificationToken {
-  id        String   @id @default(uuid()) @db.Uuid
-  userId    String   @db.Uuid
-  tokenHash String   @unique
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique
   expiresAt DateTime
   usedAt    DateTime?
-  createdAt DateTime @default(now())
-  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
   @@index([userId])
 }
 
 model Agent {
-  id          String        @id @default(uuid()) @db.Uuid
-  ownerId     String        @db.Uuid
-  name        String
-  description String?
-  agentType   String
-  aiModel     String?
+  id           String         @id @default(uuid()) @db.Uuid
+  ownerId      String         @db.Uuid
+  name         String
+  description  String?
+  agentType    String
+  aiModel      String?
   capabilities String[]
-  permissions Json?
-  status      AgentStatus   @default(ACTIVE)
-  createdAt   DateTime      @default(now())
-  updatedAt   DateTime      @updatedAt
-  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  identity    AgentIdentity?
+  permissions  Json?
+  status       AgentStatus    @default(ACTIVE)
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+  owner        User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  identity     AgentIdentity?
+
   @@index([ownerId])
   @@index([status])
 }
 
 model AgentIdentity {
-  id                  String         @id @default(uuid()) @db.Uuid
-  agentId             String         @unique @db.Uuid
-  publicKey           String
-  keyAlgorithm        String         @default("ed25519")
-  status              IdentityStatus @default(PENDING)
-  verifiedAt          DateTime?
-  keyVersion          Int            @default(1)
-  createdAt           DateTime       @default(now())
-  updatedAt           DateTime       @updatedAt
-  agent               Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  challenges          IdentityChallenge[]
+  id           String              @id @default(uuid()) @db.Uuid
+  agentId      String              @unique @db.Uuid
+  publicKey    String
+  keyAlgorithm String              @default("ed25519")
+  status       IdentityStatus      @default(PENDING)
+  verifiedAt   DateTime?
+  keyVersion   Int                 @default(1)
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  agent        Agent               @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  challenges   IdentityChallenge[]
 }
 
 model IdentityChallenge {
@@ -330,5 +393,6 @@ model IdentityChallenge {
   usedAt     DateTime?
   createdAt  DateTime      @default(now())
   identity   AgentIdentity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+
   @@index([identityId])
 }

@@ -1,6 +1,6 @@
-import { prisma } from '../../config/database';
-import { AppError } from '../../utils/app-error';
-import { rankAgents } from './matching.engine';
+import { prisma } from "../../config/database";
+import { AppError } from "../../utils/app-error";
+import { rankAgents } from "./matching.engine";
 type DiscoveryInput = {
   capabilities?: string[];
   permissions?: string[];
@@ -19,7 +19,7 @@ const agentSelect = {
 const limit = (value?: number) => Math.min(Math.max(value || 20, 1), 100);
 async function candidates() {
   return prisma.agent.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: "ACTIVE" },
     select: agentSelect,
   });
 }
@@ -28,16 +28,16 @@ export async function search(input: DiscoveryInput) {
 }
 export async function match(
   userId: string,
-  input: DiscoveryInput & { taskId?: string }
+  input: DiscoveryInput & { taskId?: string },
 ) {
   let resolved = input;
   if (input.taskId) {
     const task = await prisma.task.findUnique({ where: { id: input.taskId } });
     if (!task || task.ownerId !== userId)
-      throw new AppError('Task not found', 404, 'NOT_FOUND');
+      throw new AppError("Task not found", 404, "NOT_FOUND");
     const requirements =
       task.requirements &&
-      typeof task.requirements === 'object' &&
+      typeof task.requirements === "object" &&
       !Array.isArray(task.requirements)
         ? (task.requirements as Record<string, unknown>)
         : {};
@@ -57,11 +57,11 @@ export async function match(
 }
 export const recommended = (
   userId: string,
-  input: DiscoveryInput & { taskId?: string }
+  input: DiscoveryInput & { taskId?: string },
 ) => match(userId, input);
 export async function capabilities() {
   const agents = await prisma.agent.findMany({
-    where: { status: 'ACTIVE' },
+    where: { status: "ACTIVE" },
     select: { capabilities: true },
   });
   return [...new Set(agents.flatMap((agent) => agent.capabilities))].sort();
@@ -71,15 +71,15 @@ export async function similar(agentId: string, input: { limit?: number }) {
     where: { id: agentId },
     select: agentSelect,
   });
-  if (!source) throw new AppError('Agent not found', 404, 'NOT_FOUND');
+  if (!source) throw new AppError("Agent not found", 404, "NOT_FOUND");
   return rankAgents(
     (await candidates()).filter((agent) => agent.id !== source.id),
-    { capabilities: source.capabilities }
+    { capabilities: source.capabilities },
   ).slice(0, limit(input.limit));
 }
 export async function refresh(
   userId: string,
-  input: DiscoveryInput & { taskId?: string }
+  input: DiscoveryInput & { taskId?: string },
 ) {
   const results = await match(userId, input);
   return {

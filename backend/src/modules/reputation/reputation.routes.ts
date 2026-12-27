@@ -1,0 +1,13 @@
+import { Router } from "express";
+import { requireAuth } from "../../middleware/auth.middleware";
+import { asyncHandler } from "../../utils/async-handler";
+import * as c from "./reputation.controller";
+const r = Router();
+r.use(requireAuth);
+r.get("/leaderboard", asyncHandler(c.leaderboard));
+r.get("/agents/:agentId", asyncHandler(c.profile));
+r.get("/agents/:agentId/score", asyncHandler(c.score));
+r.get("/agents/:agentId/history", asyncHandler(c.history));
+r.get("/agents/:agentId/badges", asyncHandler(c.badges));
+r.post("/agents/:agentId/recalculate", asyncHandler(c.recalculate));
+export default r;

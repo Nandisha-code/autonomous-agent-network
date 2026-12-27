@@ -1,0 +1,12 @@
+import { Router } from "express";
+import { requireAuth } from "../../middleware/auth.middleware";
+import { asyncHandler } from "../../utils/async-handler";
+import * as c from "./audit.controller";
+const r = Router();
+r.use(requireAuth);
+r.get("/", asyncHandler(c.list));
+r.get("/tasks/:taskId", asyncHandler(c.task));
+r.get("/agents/:agentId", asyncHandler(c.agent));
+r.get("/security", asyncHandler(c.security));
+r.get("/:logId", asyncHandler(c.get));
+export default r;

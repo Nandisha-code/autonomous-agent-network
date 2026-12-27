@@ -16,7 +16,7 @@ const normalized = (values: string[] = []) =>
   values.map((value) => value.trim().toLowerCase()).filter(Boolean);
 function permissionAllows(value: unknown, required: string[]) {
   if (!required.length) return true;
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const permissions = value as Record<string, unknown>;
   return required.every(
     (permission) =>
@@ -24,9 +24,9 @@ function permissionAllows(value: unknown, required: string[]) {
       (Array.isArray(permissions[permission]) &&
         permissions[permission].some(
           (item) =>
-            String(item).toLowerCase() === 'true' ||
-            String(item).toLowerCase() === permission
-        ))
+            String(item).toLowerCase() === "true" ||
+            String(item).toLowerCase() === permission,
+        )),
   );
 }
 export function rankAgents(agents: AgentCandidate[], input: MatchInput) {
@@ -36,33 +36,33 @@ export function rankAgents(agents: AgentCandidate[], input: MatchInput) {
   return agents
     .filter(
       (agent) =>
-        agent.status === 'ACTIVE' &&
-        permissionAllows(agent.permissions, required)
+        agent.status === "ACTIVE" &&
+        permissionAllows(agent.permissions, required),
     )
     .filter(
       (agent) =>
         !search ||
         [
           agent.name,
-          agent.description || '',
+          agent.description || "",
           agent.agentType,
           ...agent.capabilities,
         ]
-          .join(' ')
+          .join(" ")
           .toLowerCase()
-          .includes(search)
+          .includes(search),
     )
     .map((agent) => {
       const available = normalized(agent.capabilities);
       const matchedCapabilities = wanted.filter((capability) =>
-        available.includes(capability)
+        available.includes(capability),
       );
       const missingCapabilities = wanted.filter(
-        (capability) => !available.includes(capability)
+        (capability) => !available.includes(capability),
       );
       const score = Math.round(
         (wanted.length ? matchedCapabilities.length / wanted.length : 0) * 80 +
-          20
+          20,
       );
       return {
         agent,
@@ -76,6 +76,6 @@ export function rankAgents(agents: AgentCandidate[], input: MatchInput) {
     .sort(
       (a, b) =>
         b.score - a.score ||
-        b.matchedCapabilities.length - a.matchedCapabilities.length
+        b.matchedCapabilities.length - a.matchedCapabilities.length,
     );
 }

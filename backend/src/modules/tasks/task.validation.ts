@@ -10,7 +10,23 @@ const taskBody = z.object({
   acceptanceCriteria: z.string().trim().max(10000).optional(),
 });
 
-export const createSchema = z.object({ body: taskBody, params: z.object({}), query: z.object({}) });
-export const updateSchema = z.object({ body: taskBody.partial(), params: taskId, query: z.object({}) });
-export const idSchema = z.object({ body: z.object({}), params: taskId, query: z.object({}) });
-export const resultSchema = z.object({ body: z.object({ result: z.unknown() }), params: taskId, query: z.object({}) });
+export const createSchema = z.object({
+  body: taskBody,
+  params: z.object({}),
+  query: z.object({}),
+});
+export const updateSchema = z.object({
+  body: taskBody.partial(),
+  params: taskId,
+  query: z.object({}),
+});
+export const idSchema = z.object({
+  body: z.object({}),
+  params: taskId,
+  query: z.object({}),
+});
+export const resultSchema = z.object({
+  body: z.object({ result: z.unknown() }),
+  params: taskId,
+  query: z.object({}),
+});

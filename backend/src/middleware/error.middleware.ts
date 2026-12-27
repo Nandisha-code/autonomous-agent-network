@@ -1,7 +1,12 @@
 import type { ErrorRequestHandler } from "express";
 import { AppError } from "../utils/app-error";
 
-export const errorMiddleware: ErrorRequestHandler = (error, _req, res, _next) => {
+export const errorMiddleware: ErrorRequestHandler = (
+  error,
+  _req,
+  res,
+  _next,
+) => {
   console.error("[API ERROR]", error);
 
   const isKnownError = error instanceof AppError;

@@ -11,4 +11,17 @@ api.interceptors.request.use((config) => {
   return config;
 });
 
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    if (error.response?.status === 401) {
+      localStorage.removeItem("agenttrust_access_token");
+      localStorage.removeItem("agenttrust_refresh_token");
+      localStorage.removeItem("agenttrust_user");
+      window.location.assign("/");
+    }
+    return Promise.reject(error);
+  },
+);
+
 export default api;

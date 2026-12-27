@@ -1,0 +1,15 @@
+import { Router } from "express";
+import { requireAuth } from "../../middleware/auth.middleware";
+import { asyncHandler } from "../../utils/async-handler";
+import * as c from "./monitoring.controller";
+const r = Router();
+r.use(requireAuth);
+r.get("/overview", asyncHandler(c.overview));
+r.get("/agents", asyncHandler(c.agents));
+r.get("/tasks/:taskId", asyncHandler(c.task));
+r.get("/agents/:agentId/activity", asyncHandler(c.activity));
+r.post("/tasks/:taskId/pause", asyncHandler(c.pause));
+r.post("/tasks/:taskId/resume", asyncHandler(c.resume));
+r.post("/tasks/:taskId/stop", asyncHandler(c.stop));
+r.get("/approvals", asyncHandler(c.approvals));
+export default r;
