@@ -39,6 +39,12 @@ enum TaskPriority {
   URGENT
 }
 
+enum AssignmentStatus { PENDING ACCEPTED REJECTED IN_PROGRESS COMPLETED FAILED CANCELLED }
+enum ExecutionStatus { QUEUED RUNNING COMPLETED FAILED STOPPED }
+enum VerificationStatus { PENDING IN_REVIEW APPROVED REJECTED }
+enum ReviewStatus { PUBLISHED REPORTED HIDDEN }
+enum SecurityEventStatus { OPEN RESOLVED DISMISSED }
+
 model User {
   id                  String                 @id @default(uuid()) @db.Uuid
   email               String                 @unique
@@ -101,6 +107,152 @@ model TaskResult {
   createdAt DateTime @default(now())
   task      Task     @relation(fields: [taskId], references: [id], onDelete: Cascade)
   @@index([taskId, createdAt])
+}
+
+model TaskAssignment {
+  id          String           @id @default(uuid()) @db.Uuid
+  taskId      String           @db.Uuid
+  agentId     String           @db.Uuid
+  assignedById String          @db.Uuid
+  status      AssignmentStatus @default(PENDING)
+  instructions String?
+  output      Json?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  acceptedAt  DateTime?
+  completedAt DateTime?
+  @@unique([taskId, agentId])
+  @@index([taskId, status])
+  @@index([agentId, status])
+}
+
+model WorkflowPlan {
+  id        String   @id @default(uuid()) @db.Uuid
+  taskId    String   @unique @db.Uuid
+  plan      Json
+  status    String   @default("DRAFT")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AgentExecution {
+  id           String          @id @default(uuid()) @db.Uuid
+  taskId       String?         @db.Uuid
+  assignmentId String?         @db.Uuid
+  agentId      String          @db.Uuid
+  status       ExecutionStatus @default(QUEUED)
+  prompt       String
+  context      Json?
+  output       Json?
+  error        String?
+  attempts     Int             @default(0)
+  startedAt    DateTime?
+  completedAt  DateTime?
+  stoppedAt    DateTime?
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+  @@index([agentId, status])
+  @@index([taskId])
+}
+
+model ExecutionLog {
+  id          String   @id @default(uuid()) @db.Uuid
+  executionId String   @db.Uuid
+  level       String   @default("INFO")
+  message     String
+  metadata    Json?
+  createdAt   DateTime @default(now())
+  @@index([executionId, createdAt])
+}
+
+model AgentMessage {
+  id              String    @id @default(uuid()) @db.Uuid
+  taskId          String?   @db.Uuid
+  senderAgentId   String    @db.Uuid
+  recipientAgentId String?
+  content         String
+  messageType     String    @default("TEXT")
+  acknowledgedAt  DateTime?
+  createdAt       DateTime  @default(now())
+  @@index([taskId, createdAt])
+  @@index([senderAgentId, createdAt])
+  @@index([recipientAgentId, createdAt])
+}
+
+model Verification {
+  id        String             @id @default(uuid()) @db.Uuid
+  taskId    String             @db.Uuid
+  status    VerificationStatus @default(PENDING)
+  criteria  Json?
+  summary   String?
+  createdAt DateTime           @default(now())
+  updatedAt DateTime           @updatedAt
+  @@unique([taskId])
+}
+
+model AssignmentVerification {
+  id           String             @id @default(uuid()) @db.Uuid
+  assignmentId String             @db.Uuid
+  status       VerificationStatus @default(PENDING)
+  output       Json?
+  feedback     String?
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  @@unique([assignmentId])
+}
+
+model Review {
+  id        String       @id @default(uuid()) @db.Uuid
+  reviewerId String      @db.Uuid
+  agentId   String       @db.Uuid
+  taskId    String       @db.Uuid
+  rating    Int
+  comment   String?
+  status    ReviewStatus @default(PUBLISHED)
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+  @@unique([reviewerId, taskId, agentId])
+  @@index([agentId, status])
+}
+
+model ReputationSnapshot {
+  id          String   @id @default(uuid()) @db.Uuid
+  agentId     String   @db.Uuid
+  score       Float
+  completed   Int      @default(0)
+  quality     Float    @default(0)
+  reviewScore Float    @default(0)
+  violations  Int      @default(0)
+  badges      Json?
+  createdAt   DateTime @default(now())
+  @@index([agentId, createdAt])
+}
+
+model SecurityEvent {
+  id          String              @id @default(uuid()) @db.Uuid
+  agentId     String?             @db.Uuid
+  taskId      String?             @db.Uuid
+  eventType   String
+  severity    String              @default("MEDIUM")
+  status      SecurityEventStatus @default(OPEN)
+  details     Json?
+  resolvedAt  DateTime?
+  createdAt   DateTime            @default(now())
+  @@index([status, createdAt])
+  @@index([agentId, createdAt])
+}
+
+model AuditLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  actorId   String?  @db.Uuid
+  taskId    String?  @db.Uuid
+  agentId   String?  @db.Uuid
+  eventType String
+  metadata  Json?
+  createdAt DateTime @default(now())
+  @@index([taskId, createdAt])
+  @@index([agentId, createdAt])
+  @@index([createdAt])
 }
 
 model Session {

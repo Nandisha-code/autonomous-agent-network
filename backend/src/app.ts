@@ -7,6 +7,7 @@ import agentRoutes from "./modules/agents/agent.routes";
 import identityRoutes from "./modules/identity/identity.routes";
 import { errorMiddleware } from "./middleware/error.middleware";
 import taskRoutes from "./modules/tasks/task.routes";
+import discoveryRoutes from "./modules/discovery/discovery.routes";
 
 const app = express();
 
@@ -26,6 +27,7 @@ app.use("/api/v1/users", userRoutes);
 app.use("/api/v1/agents", agentRoutes);
 app.use("/api/v1/agents", identityRoutes);
 app.use("/api/v1/tasks", taskRoutes);
+app.use("/api/v1/discovery", discoveryRoutes);
 app.use(errorMiddleware);
 
 export default app;
