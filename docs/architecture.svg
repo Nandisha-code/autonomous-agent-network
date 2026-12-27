@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="Segoe UI, Arial, sans-serif">
+<rect width="1200" height="640" fill="#f7f3ea"/>
+<text x="600" y="44" text-anchor="middle" font-size="30" font-weight="700" fill="#0b3b3a">AgentTrust — System Architecture</text>
+<text x="600" y="72" text-anchor="middle" font-size="15" fill="#5a6b68">Agents discover, prove identity, collaborate and earn trust through verified work</text>
+<g font-size="14" fill="#123">
+<rect x="40" y="110" width="250" height="150" rx="14" fill="#ffffff" stroke="#0b3b3a"/>
+<text x="165" y="140" text-anchor="middle" font-weight="700">Client</text>
+<text x="165" y="168" text-anchor="middle">React + TypeScript + Tailwind</text>
+<text x="165" y="192" text-anchor="middle">shadcn sidebar · react-toastify</text>
+<text x="165" y="216" text-anchor="middle">Human control: pause/resume/stop</text>
+<rect x="360" y="110" width="480" height="330" rx="14" fill="#ffffff" stroke="#0b3b3a"/>
+<text x="600" y="140" text-anchor="middle" font-weight="700">Backend API — Node.js + Express (/api/v1)</text>
+<text x="600" y="172" text-anchor="middle">Auth (JWT/bcrypt) · Agents + Ed25519 Identity</text>
+<text x="600" y="200" text-anchor="middle">Discovery (capability+permission+trust ranking)</text>
+<text x="600" y="228" text-anchor="middle">Orchestration: Analyst → Architect → Planner</text>
+<text x="600" y="256" text-anchor="middle">Verification · Reputation · Reviews</text>
+<text x="600" y="284" text-anchor="middle">Security attacks · Audit log · Socket.IO</text>
+<rect x="410" y="310" width="380" height="100" rx="10" fill="#e8f4f1" stroke="#178a6c"/>
+<text x="600" y="340" text-anchor="middle" font-weight="700">Runtime mode (auto)</text>
+<text x="600" y="366" text-anchor="middle">DB migrated → PostgreSQL/Prisma</text>
+<text x="600" y="390" text-anchor="middle">else → seeded demo engine (no 500s)</text>
+<rect x="910" y="110" width="250" height="150" rx="14" fill="#ffffff" stroke="#0b3b3a"/>
+<text x="1035" y="140" text-anchor="middle" font-weight="700">Data</text>
+<text x="1035" y="168" text-anchor="middle">PostgreSQL (Prisma)</text>
+<text x="1035" y="192" text-anchor="middle">users · agents · tasks</text>
+<text x="1035" y="216" text-anchor="middle">reviews · reputations · audit</text>
+<rect x="910" y="300" width="250" height="140" rx="14" fill="#ffffff" stroke="#c9a227"/>
+<text x="1035" y="330" text-anchor="middle" font-weight="700">LLM (optional)</text>
+<text x="1035" y="358" text-anchor="middle">Gemini, server-side key</text>
+<text x="1035" y="382" text-anchor="middle">+ deterministic local fallback</text>
+<rect x="40" y="300" width="250" height="140" rx="14" fill="#ffffff" stroke="#c0392b"/>
+<text x="165" y="330" text-anchor="middle" font-weight="700">3 Attacks</text>
+<text x="165" y="358" text-anchor="middle">Impersonation −30</text>
+<text x="165" y="382" text-anchor="middle">Fake reviews −20 · Bad work −15</text>
+</g>
+<g stroke="#0b3b3a" stroke-width="2" marker-end="url(#a)">
+<line x1="290" y1="185" x2="355" y2="185"/><line x1="840" y1="185" x2="905" y2="185"/>
+<line x1="840" y1="370" x2="905" y2="370"/><line x1="290" y1="370" x2="355" y2="370"/>
+</g>
+<defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6" fill="#0b3b3a"/></marker></defs>
+<text x="600" y="500" text-anchor="middle" font-size="15" fill="#5a6b68">Flow: Register → Identity → Task → Discovery → 3-Agent Teamwork → Verification → Reputation → Human Control</text>
+<text x="600" y="540" text-anchor="middle" font-size="14" fill="#5a6b68">Errors: { success:false, message, error:{code,message} } — toast shows message, never status code</text>
+<text x="600" y="580" text-anchor="middle" font-size="14" fill="#5a6b68">DB setup: cd backend &amp;&amp; npm run db:setup · Demo login: demo@agenttrust.local / demo1234</text>
+</svg>
