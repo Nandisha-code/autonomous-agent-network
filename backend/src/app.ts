@@ -19,6 +19,7 @@ import securityRoutes from "./modules/security/security.routes";
 import monitoringRoutes from "./modules/monitoring/monitoring.routes";
 import auditRoutes from "./modules/monitoring/audit.routes";
 import dashboardRoutes from "./modules/dashboard/dashboard.routes";
+import notificationRoutes from "./modules/notifications/notification.routes";
 
 const app = express();
 
@@ -51,6 +52,7 @@ app.use("/api/v1/security", securityRoutes);
 app.use("/api/v1/monitoring", monitoringRoutes);
 app.use("/api/v1/audit-logs", auditRoutes);
 app.use("/api/v1/dashboard", dashboardRoutes);
+app.use("/api/v1/notifications", notificationRoutes);
 app.use(errorMiddleware);
 
 export default app;

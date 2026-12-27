@@ -1,4 +1,4 @@
-import express from "express";import {engine} from "./engine";
+import express from "express";import {engine} from "./engine";import {notifications} from "../modules/notifications/notification.service";
 export const coreApp=express();coreApp.use(express.json());
 const hits=new Map<string,number[]>();coreApp.use((req,res,next)=>{const now=Date.now(),arr=(hits.get(req.ip||"")||[]).filter(x=>now-x<60000);arr.push(now);hits.set(req.ip||"",arr);if(arr.length>300)return res.status(429).json({success:false,message:"Rate limit exceeded"});next()});
 const ok=(res:any,data:any,status=200)=>res.status(status).json({success:true,data});
@@ -31,4 +31,7 @@ coreApp.get("/api/v1/reputation/leaderboard",wrap((req:any,res:any)=>{auth(req);
 coreApp.get("/api/v1/security/events",wrap((req:any,res:any)=>{auth(req);ok(res,engine.events)}));
 coreApp.post("/api/v1/security/attacks/:type",wrap((req:any,res:any)=>{auth(req);ok(res,engine.attack(req.params.type))}));
 coreApp.get("/api/v1/audit-logs",wrap((req:any,res:any)=>{auth(req);ok(res,engine.audit)}));
+coreApp.get("/api/v1/notifications",wrap((req:any,res:any)=>ok(res,notifications.list(auth(req).id))));
+coreApp.post("/api/v1/notifications/read-all",wrap((req:any,res:any)=>ok(res,notifications.markAllRead(auth(req).id))));
+coreApp.patch("/api/v1/notifications/:id/read",wrap((req:any,res:any)=>ok(res,notifications.markRead(auth(req).id,req.params.id))));
 coreApp.use((_req,res)=>res.status(404).json({success:false,message:"Route not found",error:{code:"NOT_FOUND",message:"Route not found"}}));

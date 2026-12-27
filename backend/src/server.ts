@@ -52,7 +52,10 @@ async function start() {
         "PostgreSQL app failed to start; demo fallback";
     }
   }
-  listen(createServer(coreApp), "demo fallback, seeded");
+  const { initializeSocket } = await import("./sockets/socket.server");
+  const server = createServer(coreApp);
+  initializeSocket(server);
+  listen(server, "demo fallback, seeded");
 }
 
 start().catch((error) => {
