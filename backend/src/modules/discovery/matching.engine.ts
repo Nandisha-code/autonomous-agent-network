@@ -16,7 +16,8 @@ const normalized = (values: string[] = []) =>
   values.map((value) => value.trim().toLowerCase()).filter(Boolean);
 function permissionAllows(value: unknown, required: string[]) {
   if (!required.length) return true;
-  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  if (Array.isArray(value)) return required.every((p) => value.map(String).map((v) => v.toLowerCase()).includes(p));
+  if (!value || typeof value !== "object") return false;
   const permissions = value as Record<string, unknown>;
   return required.every(
     (permission) =>

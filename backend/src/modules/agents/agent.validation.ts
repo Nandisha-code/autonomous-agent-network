@@ -3,10 +3,10 @@ const id = z.object({ agentId: z.string().uuid() });
 const base = z.object({
   name: z.string().trim().min(2).max(120),
   description: z.string().max(1000).optional(),
-  agentType: z.string().min(2).max(80),
+  agentType: z.string().min(2).max(80).default("general"),
   aiModel: z.string().max(120).optional(),
-  capabilities: z.array(z.string().min(1)).min(1).max(100),
-  permissions: z.record(z.string(), z.unknown()).optional(),
+  capabilities: z.array(z.string().min(1)).max(100).default([]),
+  permissions: z.union([z.array(z.string().min(1)).max(100), z.record(z.string(), z.unknown())]).optional(),
 });
 export const createSchema = z.object({
   body: base,
