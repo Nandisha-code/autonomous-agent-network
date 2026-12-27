@@ -25,6 +25,7 @@ import { ReviewCard } from "../features/reviews/components/ReviewCard";
 import { TrustScoreCard } from "../features/reputation/components/TrustScoreCard";
 import { SecurityEventList } from "../features/security/components/SecurityEventList";
 import { LiveTaskProgress } from "../features/monitoring/components/LiveTaskProgress";
+import { DemoPanel } from "../features/demo/components/DemoPanel";
 import { AuditLogTable } from "../features/audit-logs/components/AuditLogTable";
 import { BaseCard } from "../components/global/cards/BaseCard";
 import { PrimaryButton } from "../components/global/buttons/PrimaryButton";
@@ -168,7 +169,7 @@ export function WorkspacePage({
           </PrimaryButton>
         )}
       </div>
-      <PageContent page={page} />
+      {(page==="dashboard"||page==="security"||page==="tasks")&&<DemoPanel/>}<PageContent page={page} />
     </div>
   );
 }
