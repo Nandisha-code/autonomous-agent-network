@@ -1,5 +1,5 @@
 import { prisma } from "../../config/database";
-import { json } from "../../ai/llm.client";
+import { json, llmConfigured } from "../../ai/llm.client";
 import { AppError } from "../../utils/app-error";
 import { understand } from "../tasks/task-understanding.service";
 import { executeForWorkflow } from "../agent-runtime/runtime.service";
@@ -70,10 +70,15 @@ export async function autoRun(taskId: string, ownerId: string) {
     if (assignments[index + 1]) await prisma.agentMessage.create({ data: { taskId, senderAgentId: assignment.agentId, recipientAgentId: assignments[index + 1].agentId, content: JSON.stringify(execution.output), messageType: "WORKFLOW_HANDOFF" } });
   }
 
-  const evaluation = await json<WorkflowEvaluation>([
+  const localEvaluation = (): WorkflowEvaluation => {
+    const checks = checkAllOutputs(task, outputs.map((o) => o.output));
+    const passed = checks.every((c) => c.passed);
+    return { approved: passed, summary: passed ? "All agent outputs contain the required sections." : "Some outputs missed required sections.", qualityScore: passed ? 90 : 40, missingOutputs: checks.flatMap((c) => c.missing), criteriaResults: checks.map((c, i) => ({ criterion: `stage-${i + 1}`, passed: c.passed, reason: c.reason })) };
+  };
+  const evaluation = llmConfigured() ? await json<WorkflowEvaluation>([
     { role: "system", content: "You are the AgentTrust verification engine. Evaluate every output against the acceptance criteria. Return JSON with approved boolean, summary, qualityScore from 0 to 100, missingOutputs array, and criteriaResults array containing criterion, passed boolean and reason. Do not approve missing or incomplete work." },
     { role: "user", content: JSON.stringify({ task: { title: task.title, description: task.description, acceptanceCriteria: task.acceptanceCriteria }, outputs }) },
-  ]);
+  ]).catch(() => localEvaluation()) : localEvaluation();
   const outputChecks = checkAllOutputs(task, outputs.map((output) => output.output));
   const approved = Boolean(evaluation.approved) && evaluation.missingOutputs.length === 0 && outputChecks.every((check) => check.passed);
   for (const [index, check] of outputChecks.entries()) if (!check.passed) await recordPenalty(outputs[index].agentId, "CONFIRMED_BAD_WORK", -15, { reason: check.reason, missing: check.missing, taskId }, outputs[index].assignmentId);
