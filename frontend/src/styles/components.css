@@ -47,3 +47,4 @@
 .page-description {
   color: var(--color-text-secondary);
 }
+.demo-panel{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:1rem;margin:1rem 0}.demo-actions{display:flex;flex-wrap:wrap;gap:.5rem}.demo-actions button{background:var(--primary);color:var(--primary-foreground);border:0;border-radius:var(--radius);padding:.55rem .8rem;cursor:pointer}.demo-panel pre{overflow:auto;max-height:320px;background:var(--muted);padding:1rem;border-radius:var(--radius)}
