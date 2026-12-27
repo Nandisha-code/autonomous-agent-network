@@ -1,0 +1,20 @@
+# AI coding assistant skills
+.agents/
+.claude/
+.cursor/
+.devin/
+
+# Dependencies and generated files
+node_modules/
+src/generated/prisma/
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Build and logs
+dist/
+coverage/
+logs/
+*.log
