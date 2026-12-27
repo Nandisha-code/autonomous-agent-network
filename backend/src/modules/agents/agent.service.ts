@@ -1,5 +1,6 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
+import { presentAgent, presentAgents } from "./agent.presenter";
 const findOwned = async (id: string, ownerId?: string) => {
   const agent = await prisma.agent.findUnique({
     where: { id },
@@ -12,25 +13,29 @@ const findOwned = async (id: string, ownerId?: string) => {
     throw new AppError("Agent not found", 404, "NOT_FOUND");
   return agent;
 };
-export const create = (ownerId: string, data: Record<string, unknown>) =>
-  prisma.agent.create({
+export async function create(ownerId: string, data: Record<string, unknown>) {
+  const agent = await prisma.agent.create({
     data: {
       ...data,
       ownerId,
       capabilities: (data.capabilities || []) as string[],
     } as never,
+    include: { owner: { select: { id: true, name: true, email: true } }, identity: true },
   });
-export const list = (ownerId?: string) =>
-  prisma.agent.findMany({
+  return presentAgent(agent);
+}
+export async function list(ownerId?: string) {
+  const agents = await prisma.agent.findMany({
     where: ownerId ? { ownerId } : { status: "ACTIVE" },
     orderBy: { createdAt: "desc" },
     include: {
-      identity: {
-        select: { status: true, keyAlgorithm: true, keyVersion: true },
-      },
+      owner: { select: { id: true, name: true, email: true } },
+      identity: { select: { status: true, keyAlgorithm: true, keyVersion: true } },
     },
   });
-export const get = (id: string) => findOwned(id);
+  return presentAgents(agents);
+}
+export const get = async (id: string) => presentAgent(await findOwned(id));
 export async function update(
   id: string,
   ownerId: string,
@@ -55,18 +60,33 @@ export async function owner(id: string) {
   const agent = await findOwned(id);
   return agent.owner;
 }
-export async function agentTasks(_id: string) {
-  return [];
+export async function agentTasks(id: string) {
+  await findOwned(id);
+  return prisma.taskAssignment.findMany({
+    where: { agentId: id },
+    orderBy: { createdAt: "desc" },
+    include: { task: { select: { id: true, title: true, status: true } } },
+  });
 }
-export async function activity(_id: string) {
-  return [];
+export async function activity(id: string) {
+  await findOwned(id);
+  return prisma.auditLog.findMany({
+    where: { agentId: id },
+    orderBy: { createdAt: "desc" },
+    take: 100,
+  });
 }
 export async function statistics(id: string) {
-  await findOwned(id);
+  const agent = presentAgent(await findOwned(id));
+  const [tasksCompleted, tasksFailed, reviews] = await Promise.all([
+    prisma.taskAssignment.count({ where: { agentId: id, status: "COMPLETED" } }),
+    prisma.taskAssignment.count({ where: { agentId: id, status: "FAILED" } }),
+    prisma.review.findMany({ where: { agentId: id, status: "PUBLISHED" }, select: { rating: true } }),
+  ]);
   return {
-    tasksCompleted: 0,
-    tasksFailed: 0,
-    averageRating: 0,
-    reputationScore: 0,
+    tasksCompleted,
+    tasksFailed,
+    averageRating: reviews.length ? reviews.reduce((s, r) => s + r.rating, 0) / reviews.length : 0,
+    reputationScore: agent.reputationScore,
   };
 }
