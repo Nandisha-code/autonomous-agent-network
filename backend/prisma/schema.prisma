@@ -6,3 +6,114 @@ generator client {
 datasource db {
   provider = "postgresql"
 }
+
+enum UserStatus {
+  ACTIVE
+  DEACTIVATED
+}
+
+enum AgentStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum IdentityStatus {
+  PENDING
+  VERIFIED
+  REVOKED
+}
+
+model User {
+  id                  String                 @id @default(uuid()) @db.Uuid
+  email               String                 @unique
+  passwordHash        String
+  name                String
+  avatarUrl           String?
+  bio                 String?
+  emailVerifiedAt     DateTime?
+  status              UserStatus             @default(ACTIVE)
+  createdAt           DateTime               @default(now())
+  updatedAt           DateTime               @updatedAt
+  agents              Agent[]
+  sessions            Session[]
+  passwordResetTokens PasswordResetToken[]
+  emailTokens         EmailVerificationToken[]
+}
+
+model Session {
+  id               String   @id @default(uuid()) @db.Uuid
+  userId           String   @db.Uuid
+  refreshTokenHash String   @unique
+  userAgent        String?
+  ipAddress        String?
+  expiresAt        DateTime
+  revokedAt        DateTime?
+  createdAt        DateTime @default(now())
+  user             User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model EmailVerificationToken {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  @@index([userId])
+}
+
+model Agent {
+  id          String        @id @default(uuid()) @db.Uuid
+  ownerId     String        @db.Uuid
+  name        String
+  description String?
+  agentType   String
+  aiModel     String?
+  capabilities String[]
+  permissions Json?
+  status      AgentStatus   @default(ACTIVE)
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+  owner       User          @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  identity    AgentIdentity?
+  @@index([ownerId])
+  @@index([status])
+}
+
+model AgentIdentity {
+  id                  String         @id @default(uuid()) @db.Uuid
+  agentId             String         @unique @db.Uuid
+  publicKey           String
+  keyAlgorithm        String         @default("ed25519")
+  status              IdentityStatus @default(PENDING)
+  verifiedAt          DateTime?
+  keyVersion          Int            @default(1)
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+  agent               Agent          @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  challenges          IdentityChallenge[]
+}
+
+model IdentityChallenge {
+  id         String        @id @default(uuid()) @db.Uuid
+  identityId String        @db.Uuid
+  challenge  String        @unique
+  expiresAt  DateTime
+  usedAt     DateTime?
+  createdAt  DateTime      @default(now())
+  identity   AgentIdentity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  @@index([identityId])
+}
