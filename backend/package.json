@@ -8,7 +8,7 @@
     "start": "tsx src/server.ts",
     "build": "tsc",
     "test": "tsx --test tests/core/engine.test.ts tests/core/cases/*.test.ts",
-    "lint": "tsc --ignoreConfig --noEmit --skipLibCheck --module nodenext --moduleResolution nodenext --target es2022 src/core/engine.ts src/core/routes.ts tests/core/engine.test.ts",
+    "lint": "tsc --ignoreConfig --noEmit --skipLibCheck --strict false --module esnext --moduleResolution bundler --target es2022 src/core/engine.ts src/core/routes.ts tests/core/engine.test.ts",
     "seed": "tsx -e \"import {engine} from './src/core/engine.ts'; console.log(engine.agents.map(a=>a.name))\""
   },
   "keywords": [],
