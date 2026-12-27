@@ -30,6 +30,7 @@ app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,
     message: "AgentTrust API is running",
+    mode: "database",
   });
 });
 
