@@ -1,27 +1,12 @@
 import "dotenv/config";
 import { createServer } from "node:http";
-import app from "./app";
-import { prisma } from "./config/database";
-import { initializeSocket } from "./sockets/socket.server";
-
-const PORT = process.env.PORT || 5000;
-
-async function startServer() {
-  try {
-    await prisma.$connect();
-
-    console.log("Database connected successfully!");
-
-    const httpServer = createServer(app);
-    initializeSocket(httpServer);
-    httpServer.listen(PORT, () => {
-      console.log(`AgentTrust server running on port ${PORT}`);
-    });
-  } catch (error) {
-    console.error("Server startup failed:", error);
-    await prisma.$disconnect();
-    process.exit(1);
-  }
+import { coreApp } from "./core/routes";
+const PORT=process.env.PORT||5000;
+async function start(){
+ if(process.env.DATABASE_URL&&process.env.AGENTTRUST_MODE!=="demo"){
+  const [{default:app},{prisma},{initializeSocket}]=await Promise.all([import("./app"),import("./config/database"),import("./sockets/socket.server")]);
+  await prisma.$connect();const s=createServer(app);initializeSocket(s);s.listen(PORT,()=>console.log(`AgentTrust API (PostgreSQL) on ${PORT}`));return;
+ }
+ coreApp.listen(PORT,()=>console.log(`AgentTrust API (demo fallback, seeded) on ${PORT}`));
 }
-
-startServer();
+start().catch(e=>{console.error(e);process.exit(1)});
