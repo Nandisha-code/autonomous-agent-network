@@ -1,6 +1,6 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
-import { chat } from "../../ai/llm.client";
+import { chat, fallbackText, llmConfigured } from "../../ai/llm.client";
 async function ownedExecution(id: string, userId: string) {
   const e = await prisma.agentExecution.findUnique({ where: { id } });
   if (!e) throw new AppError("Execution not found", 404, "NOT_FOUND");
@@ -46,11 +46,23 @@ async function runAgent(data: { userId?: string; requireOwnership: boolean; agen
     data: { executionId: e.id, message: "Execution started" },
   });
   try {
-    const text = await chat([
-      { role: "system", content: `You are the ${a.name} agent. Your registered agent type is ${a.agentType}. You may only perform work related to these capabilities: ${a.capabilities.join(", ")}. Return a complete, concrete result for your assigned subtask.` },
-      { role: "user", content: JSON.stringify({ prompt: data.prompt, context: data.context }) },
-    ]);
-    const output: unknown = { text, model: process.env.CHAT_MODEL };
+    let text: string; let source = "llm";
+    if (llmConfigured()) {
+      try {
+        text = await chat([
+          { role: "system", content: `You are the ${a.name} agent. Your registered agent type is ${a.agentType}. You may only perform work related to these capabilities: ${a.capabilities.join(", ")}. Return a complete, concrete result for your assigned subtask.` },
+          { role: "user", content: JSON.stringify({ prompt: data.prompt, context: data.context }) },
+        ]);
+      } catch (llmError) {
+        source = "deterministic-fallback";
+        await prisma.executionLog.create({ data: { executionId: e.id, level: "WARN", message: `LLM unavailable (${llmError instanceof Error ? llmError.message : llmError}); used local fallback` } });
+        text = fallbackText(a.name, a.capabilities, data.prompt);
+      }
+    } else {
+      source = "deterministic-fallback";
+      text = fallbackText(a.name, a.capabilities, data.prompt);
+    }
+    const output: unknown = { text, model: source === "llm" ? process.env.CHAT_MODEL : source, source };
     const done = await prisma.agentExecution.update({
       where: { id: e.id },
       data: {

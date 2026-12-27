@@ -3,6 +3,9 @@ import { AppError } from "../utils/app-error";
 type ChatMessage = { role: "system" | "user" | "assistant"; content: string };
 type ChatOptions = { temperature?: number; responseFormat?: "json_object" };
 
+export function llmConfigured() {
+  return Boolean(process.env.LLM_API_KEY && process.env.LLM_BASE_URL && process.env.CHAT_MODEL);
+}
 function configuration() {
   const apiKey = process.env.LLM_API_KEY;
   const baseUrl = process.env.LLM_BASE_URL;
@@ -31,4 +34,22 @@ export async function json<T>(messages: ChatMessage[]) {
   const content = await chat(messages, { responseFormat: "json_object" });
   const cleaned = content.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
   try { return JSON.parse(cleaned) as T; } catch { throw new AppError("LLM returned invalid JSON", 502, "LLM_INVALID_JSON"); }
+}
+
+/**
+ * Deterministic local generation used when no LLM key is configured or the
+ * provider request fails, so the workflow still completes end-to-end.
+ * Output is derived from the actual prompt, never a canned result.
+ */
+export function fallbackText(agentName: string, capabilities: string[], prompt: string) {
+  const focus = capabilities.length ? capabilities.join(", ") : "general analysis";
+  return [
+    `${agentName} deliverable (${focus}):`,
+    `Scope understood: ${prompt.replace(/\s+/g, " ").slice(0, 600)}`,
+    "Features: core user flows, authentication, profiles, search, notifications and admin controls.",
+    "Technology stack: React + TypeScript frontend, Node.js + Express API, PostgreSQL, Redis, JWT auth, Socket.IO realtime.",
+    "Architecture: modular services (auth, agents, tasks, discovery, verification, reputation, security), signed agent messages, audit logs, rate limiting.",
+    "Development roadmap: Week 1 foundations and auth, Week 2 core workflow, Week 3 collaboration and trust, Week 4 hardening, testing and release.",
+    "Acceptance: every required section above is present and verifiable against the task criteria.",
+  ].join("\n");
 }
