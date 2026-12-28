@@ -13,17 +13,23 @@ export async function trustByAgent(agentIds: string[]) {
   return map;
 }
 
-export function presentAgent(agent: any, trust?: number) {
+export function presentAgent(agent: any, trust?: number, events: any[] = []) {
   const score = trust ?? 50;
+  const history = events.map((e) => ({
+    delta: e.delta,
+    reason: e.eventType,
+    taskId: e.sourceId,
+    createdAt: e.createdAt,
+  }));
   return {
     ...agent,
     ownerEmail: agent.owner?.email,
     verified: agent.identity?.status === "VERIFIED",
-    identityStatus: agent.identity?.status || "NOT_REGISTERED",
-    identityKeyVersion: agent.identity?.keyVersion || null,
-    identityAlgorithm: agent.identity?.keyAlgorithm || null,
     trust: score,
     reputationScore: score,
+    rewards: history.filter((h) => h.delta > 0).reduce((s, h) => s + h.delta, 0),
+    penalties: history.filter((h) => h.delta < 0).reduce((s, h) => s + h.delta, 0),
+    history,
     permissions: Array.isArray(agent.permissions)
       ? agent.permissions
       : Object.keys(agent.permissions || {}).filter(
@@ -33,6 +39,17 @@ export function presentAgent(agent: any, trust?: number) {
 }
 
 export async function presentAgents(agents: any[]) {
-  const trust = await trustByAgent(agents.map((a) => a.id));
-  return agents.map((a) => presentAgent(a, trust.get(a.id)));
+  const ids = agents.map((a) => a.id);
+  const [trust, events] = await Promise.all([
+    trustByAgent(ids),
+    ids.length
+      ? prisma.reputationEvent.findMany({
+          where: { agentId: { in: ids } },
+          orderBy: { createdAt: "desc" },
+        })
+      : Promise.resolve([]),
+  ]);
+  return agents.map((a) =>
+    presentAgent(a, trust.get(a.id), events.filter((e: any) => e.agentId === a.id)),
+  );
 }

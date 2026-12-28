@@ -17,8 +17,10 @@ export async function update(req: Request, res: Response) {
   );
 }
 export async function remove(req: Request, res: Response) {
-  await service.remove(String(req.params.agentId), req.user!.id);
-  return sendResponse(res, null);
+  return sendResponse(
+    res,
+    await service.remove(String(req.params.agentId), req.user!.id),
+  );
 }
 export async function status(req: Request, res: Response) {
   return sendResponse(
