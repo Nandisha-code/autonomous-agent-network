@@ -48,7 +48,7 @@ export default function App(){
  const tasks=useMemo(()=>arr(data.tasks).filter((t:any)=>JSON.stringify(t).toLowerCase().includes(query.toLowerCase())),[data.tasks,query]);
  if(!user)return <LoginPage initialMode={location.pathname==="/signup"?"register":"login"} onLogin={(u:any)=>{setUser(u);navigate("/")}}/>;
  const logout=()=>{localStorage.clear();setUser(null);toast.success("Signed out")};
- const isOwn=(a:any)=>a.ownerId===user?.id||a.ownerEmail===user?.email||a.owner?.email===user?.email;
+ const isOwn=(a:any)=>a.isOwner===true||(a.isOwner===undefined&&a.ownerId!==undefined&&a.ownerId===user?.id);
  const agentAction=(label:string,fn:()=>Promise<any>)=>action(label,fn);
 
  const Judge=()=><Card className="border-accent"><CardTitle>Judge demo</CardTitle><p className="text-sm text-muted-foreground">Run the VOXORA three-agent workflow or each security attack.</p>
@@ -73,11 +73,17 @@ export default function App(){
 
  const TaskList=()=><div className="space-y-3">{tasks.map((t:any)=><Card key={t.id} className="flex flex-wrap items-center justify-between gap-3">
   <div><CardTitle>{t.title}</CardTitle><p className="text-sm text-muted-foreground">{t.description}</p><p className="text-xs">{arr(t.team).map((m:any)=>m.name).join(" → ")||"Team not assigned yet"}</p></div>
-  <div className="flex items-center gap-2"><Badge tone={tone(t.status)}>{t.status}</Badge><b>{t.progress||0}%</b>
-  <Button size="sm" variant="secondary" disabled={["COMPLETED","CANCELLED","RUNNING","PAUSED"].includes(t.status)} onClick={()=>action("Run task",()=>api(`/tasks/${t.id}/run`,{method:"POST",body:"{}"}))}><Play size={14}/>Run</Button></div></Card>)}
+  <div className="flex flex-wrap items-center gap-2"><Badge tone={t.needsReview?"warning":tone(t.status)}>{t.needsReview?"NEEDS REVIEW":t.status}</Badge><b>{t.progress||0}%</b>
+  {t.needsReview&&<Button size="sm" onClick={()=>action("Approve task",()=>api(`/tasks/${t.id}/approve`,{method:"POST",body:"{}"}))}>Approve & complete</Button>}
+  <Button size="sm" variant="secondary" disabled={["COMPLETED","CANCELLED","RUNNING","PAUSED"].includes(t.status)} onClick={()=>action("Run task",()=>api(`/tasks/${t.id}/run`,{method:"POST",body:"{}"}))}><Play size={14}/>{t.needsReview?"Re-run":"Run"}</Button></div>
+  {t.needsReview&&<p className="w-full text-sm text-muted-foreground">Agents finished but automatic verification did not approve{t.verificationSummary?`: ${t.verificationSummary}`:""}. Review the deliverable in Orchestration, then approve it here or re-run. Reviews unlock after approval.</p>}</Card>)}
   {!tasks.length&&<Card>{query?`No tasks match "${query}".`:"No tasks yet. Run VOXORA demo or create a task."}</Card>}</div>;
 
  function Page(){
+  if(query.trim())return <div className="space-y-5"><Card className="flex flex-wrap items-center justify-between gap-2"><div><CardTitle>Search results for "{query}"</CardTitle><p className="text-sm text-muted-foreground">{agents.length} agent(s) · {tasks.length} task(s)</p></div><Button variant="outline" onClick={()=>setQuery("")}>Clear search</Button></Card>
+   {!agents.length&&!tasks.length&&<Card>No agents or tasks match "{query}". Try a name, skill or task title.</Card>}
+   {!!tasks.length&&<div><h3 className="mb-3 text-xl font-bold">Tasks</h3><TaskList/></div>}
+   {!!agents.length&&<div><h3 className="mb-3 text-xl font-bold">Agents</h3><AgentGrid/></div>}</div>;
   if(!NAV.some(n=>n.id===page))return <Card className="mx-auto max-w-lg text-center"><CardTitle>404 — Page not found</CardTitle><p className="mt-2 text-muted-foreground">"{page}" does not exist in this workspace.</p><Button className="mt-4" onClick={()=>setPage("overview")}>Go to Overview</Button></Card>;
   if(loading&&!data.agents.length)return <Card>Loading workspace…</Card>;
   switch(page){
@@ -97,13 +103,26 @@ export default function App(){
     {!task?.team?.length&&<Card>No assignments yet. Run VOXORA first.</Card>}</div>;
    case "orchestration":return <div className="space-y-4"><Card><CardTitle>{task?.title||"No active workflow"}</CardTitle><div className="mt-6 grid gap-3 md:grid-cols-3">{arr(task?.team).map((m:any)=><div key={m.agentId} className="rounded-xl bg-secondary p-4 text-center"><Bot className="mx-auto text-success"/><b>{m.name}</b><p className="text-sm">{m.capability}</p></div>)}</div>
     {task?.deliverable&&<pre className="mt-4 whitespace-pre-wrap rounded-xl bg-muted p-4 text-sm">{task.deliverable.summary}</pre>}</Card>
-    <p className="text-sm">Status: <Badge tone={tone(task?.status||"READY")}>{task?.status||"No task"}</Badge> <b>{task?.progress||0}%</b></p>
+    <p className="text-sm">Status: <Badge tone={task?.needsReview?"warning":tone(task?.status||"READY")}>{task?.needsReview?"NEEDS REVIEW":task?.status||"No task"}</Badge> <b>{task?.progress||0}%</b></p>
+    {task?.needsReview&&<div className="flex flex-wrap items-center gap-3"><p className="text-sm text-muted-foreground">Automatic verification did not approve this deliverable{task.verificationSummary?`: ${task.verificationSummary}`:""}.</p><Button onClick={()=>action("Approve task",()=>api(`/tasks/${task.id}/approve`,{method:"POST",body:"{}"}))}>Approve & complete</Button></div>}
     <div className="flex gap-2"><Button variant="secondary" disabled={!task||!["READY","RUNNING"].includes(task.status)} onClick={()=>control("pause")}><Pause size={16}/>Pause</Button><Button variant="secondary" disabled={!task||task.status!=="PAUSED"} onClick={()=>control("resume")}><RotateCcw size={16}/>Resume</Button><Button variant="destructive" disabled={!task||["COMPLETED","CANCELLED"].includes(task.status)} onClick={()=>setModal("stop")}><OctagonX size={16}/>Stop Execution</Button></div></div>;
    case "runtime":return <div className="space-y-3"><div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">{[["Events",data.runtime?.events??data.audit.length],["Successful",data.runtime?.successful??0],["Failed",data.runtime?.failed??0],["Blocked attacks",data.runtime?.blockedAttacks??data.events.length]].map(([k,v]:any)=><Card key={k}><p className="text-sm text-muted-foreground">{k}</p><b className="text-3xl">{v}</b></Card>)}</div>{arr(data.audit).map((e:any)=><Card key={e.id} className="flex justify-between"><span>{e.eventType||e.type}</span><span className="text-sm text-muted-foreground">{new Date(e.createdAt).toLocaleString()}</span></Card>)}{!data.audit.length&&<Card>No runtime logs yet.</Card>}</div>;
    case "communication":return <div className="space-y-3">{arr(task?.messages).map((m:any)=><Card key={m.id}><b className="text-success">{m.agentName}</b><p className="mt-1">{m.content}</p><p className="text-xs text-muted-foreground">Signed message · verified</p></Card>)}{!task?.messages?.length&&<Card>No agent messages yet. Run VOXORA.</Card>}</div>;
-   case "verification":return <div className="grid gap-4 md:grid-cols-2">{["Agent Identity","Owner Verification","Capability Attestation","Compliance Check"].map(x=><Card key={x} className="flex justify-between"><b>{x}</b><Badge tone="success">Verified</Badge></Card>)}
-    <Card className="md:col-span-2"><CardTitle>Acceptance criteria</CardTitle>{arr(task?.acceptanceCriteria).map((c:string)=><p key={c}>✓ {c}</p>)}</Card></div>;
-   case "reviews":{const completed=arr(data.tasks).filter((t:any)=>t.status==="COMPLETED");const selTask=completed.find((t:any)=>t.id===form.reviewTaskId)||completed[0];const team=arr(selTask?.team).filter((m:any)=>{const a=arr(data.agents).find((x:any)=>x.id===m.agentId);return a&&!isOwn(a)});const avg=arr(data.reviews).length?(arr(data.reviews).reduce((s:number,r:any)=>s+Number(r.rating||0),0)/arr(data.reviews).length).toFixed(1):"0.0";
+   case "verification":{const allAgents=arr(data.agents);const verifiedCount=allAgents.filter((a:any)=>a.verified).length;const summary=String(task?.deliverable?.summary||"").toLowerCase();const caps=arr(task?.capabilities);
+    const checks:[string,string,boolean][]=[
+     ["Agent Identity",`${verifiedCount}/${allAgents.length} agents identity-verified`,allAgents.length>0&&verifiedCount===allAgents.length],
+     ["Owner Verification",`${allAgents.filter((a:any)=>a.ownerEmail||a.ownerId).length}/${allAgents.length} agents have a recorded owner`,allAgents.length>0&&allAgents.every((a:any)=>a.ownerEmail||a.ownerId)],
+     ["Capability Attestation",task?`Team covers: ${arr(task.team).map((m:any)=>m.capability).filter(Boolean).join(", ")||"not assigned yet"}`:"No task yet",Boolean(task?.team?.length)],
+     ["Result Verification",!task?"No task yet":task.status==="COMPLETED"?"Approved — task completed":task.needsReview?"Needs your review — automatic verification did not approve":"Not verified yet — run the task",task?.status==="COMPLETED"],
+    ];
+    return <div className="grid gap-4 md:grid-cols-2">{checks.map(([x,d,ok])=><Card key={x}><div className="flex justify-between gap-2"><b>{x}</b><Badge tone={ok?"success":"warning"}>{ok?"Verified":"Pending"}</Badge></div><p className="mt-1 text-sm text-muted-foreground">{d}</p></Card>)}
+    <Card className="md:col-span-2"><CardTitle>Acceptance criteria{task?` — ${task.title}`:""}</CardTitle>
+    {!task&&<p className="mt-1 text-muted-foreground">Create and run a task to see its criteria checked against the deliverable.</p>}
+    {caps.map((c:string)=>{const covered=summary.includes(c.toLowerCase());return <p key={c} className={covered?"text-success":"text-muted-foreground"}>{covered?"✓":"○"} Must cover: {c}{summary&&!covered?" — not found in deliverable":""}</p>})}
+    {task?.verificationSummary&&<p className="mt-2 text-sm text-muted-foreground">{task.verificationSummary}</p>}
+    {task?.needsReview&&<Button className="mt-3" onClick={()=>action("Approve task",()=>api(`/tasks/${task.id}/approve`,{method:"POST",body:"{}"}))}>Approve deliverable & complete task</Button>}
+    </Card></div>}
+   case "reviews":{const completed=arr(data.tasks).filter((t:any)=>t.status==="COMPLETED");const selTask=completed.find((t:any)=>t.id===form.reviewTaskId)||completed[0];const team=arr(selTask?.team).filter((m:any)=>m.isOwner!==true&&(m.ownerId?m.ownerId!==user?.id:!isOwn(arr(data.agents).find((x:any)=>x.id===m.agentId)||{})));const avg=arr(data.reviews).length?(arr(data.reviews).reduce((s:number,r:any)=>s+Number(r.rating||0),0)/arr(data.reviews).length).toFixed(1):"0.0";
     return <div className="space-y-3"><Card><CardTitle>Task-based feedback</CardTitle><p className="text-muted-foreground">Review an agent that worked on your completed task. Duplicate and own-agent reviews are blocked. {arr(data.reviews).length} review(s) · average {avg}/5.</p>
     {completed.length?<form className="mt-4 grid gap-3 md:grid-cols-2" onSubmit={async e=>{e.preventDefault();const taskId=form.reviewTaskId||selTask?.id;const agentId=form.reviewAgentId||team[0]?.agentId;if(!taskId||!agentId){toast.error("Select a completed task and an agent from its team");return}const r=await action("Submit review",()=>api("/reviews",{method:"POST",body:JSON.stringify({taskId,agentId,rating:Number(form.reviewRating),comment:form.reviewComment})}));if(r!==undefined)setForm({...form,reviewComment:"",reviewRating:5})}}>
      <div><Label>Completed task</Label><select className="w-full rounded-lg border bg-card px-3 py-2 text-sm" value={form.reviewTaskId||selTask?.id||""} onChange={e=>setForm({...form,reviewTaskId:e.target.value,reviewAgentId:""})}>{completed.map((t:any)=><option key={t.id} value={t.id}>{t.title}</option>)}</select></div>
