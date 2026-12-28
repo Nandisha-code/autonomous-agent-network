@@ -1,9 +1,9 @@
 import { Router } from "express";
-import { requireAuth } from "../../middleware/auth.middleware";
 import { asyncHandler } from "../../utils/async-handler";
 import * as c from "./identity.controller";
 import { z } from "zod";
 import { validate } from "../../middleware/validate.middleware";
+import { requireAuth } from "../../middleware/auth.middleware";
 const id = z.object({
   body: z.object({}),
   params: z.object({ agentId: z.string().uuid() }),
@@ -35,11 +35,13 @@ router.post(
 router.get("/:agentId/identity", validate(id), asyncHandler(c.get));
 router.post(
   "/:agentId/identity/challenge",
+  requireAuth,
   validate(id),
   asyncHandler(c.challenge),
 );
 router.post(
   "/:agentId/identity/verify",
+  requireAuth,
   validate(verify),
   asyncHandler(c.verify),
 );
@@ -49,5 +51,5 @@ router.post(
   validate(identity),
   asyncHandler(c.rotate),
 );
-router.get("/:agentId/identity/status", validate(id), asyncHandler(c.status));
+router.get("/:agentId/identity/status", requireAuth, validate(id), asyncHandler(c.status));
 export default router;

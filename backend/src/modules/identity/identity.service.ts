@@ -38,8 +38,10 @@ export async function get(agentId: string) {
     );
   return agent.identity;
 }
-export async function challenge(agentId: string) {
-  const identity = await get(agentId);
+export async function challenge(agentId: string, ownerId: string) {
+  const agent = await findAgent(agentId, ownerId);
+  if (!agent.identity) throw new AppError("Agent identity is not registered", 404, "IDENTITY_NOT_FOUND");
+  const identity = agent.identity;
   const value = crypto.randomBytes(32).toString("base64url");
   const result = await prisma.identityChallenge.create({
     data: {
@@ -52,10 +54,13 @@ export async function challenge(agentId: string) {
 }
 export async function verify(
   agentId: string,
+  ownerId: string,
   signedChallenge: string,
   signature: string,
 ) {
-  const identity = await get(agentId);
+  const agent = await findAgent(agentId, ownerId);
+  if (!agent.identity) throw new AppError("Agent identity is not registered", 404, "IDENTITY_NOT_FOUND");
+  const identity = agent.identity;
   const record = await prisma.identityChallenge.findUnique({
     where: { challenge: signedChallenge },
   });
