@@ -64,20 +64,28 @@ export async function create(ownerId: string, data: Record<string, unknown>) {
     });
   });
   notifyUser(ownerId, "Agent registered", `${name} is verified and ready.`, "success", "/agents");
-  return presentAgent(agent, 80);
+  return presentAgent(agent, 80, [], ownerId, 80);
 }
-export async function list(ownerId?: string) {
+export async function list(viewerId?: string) {
+  // Network directory: every ACTIVE agent (discovery/reviews need other
+  // users' agents) plus the viewer's own INACTIVE agents so they can be
+  // reactivated. Ownership is flagged per agent for the UI.
   const agents = await prisma.agent.findMany({
-    where: ownerId ? { ownerId } : { status: "ACTIVE" },
+    where: viewerId
+      ? { OR: [{ status: "ACTIVE" }, { ownerId: viewerId }] }
+      : { status: "ACTIVE" },
     orderBy: { createdAt: "desc" },
     include: {
       owner: { select: { id: true, name: true, email: true } },
       identity: { select: { status: true, keyAlgorithm: true, keyVersion: true } },
     },
   });
-  return presentAgents(agents);
+  return presentAgents(agents, viewerId);
 }
-export const get = async (id: string) => presentAgent(await findOwned(id));
+export async function get(id: string, viewerId?: string) {
+  const [presented] = await presentAgents([await findOwned(id)], viewerId);
+  return presented;
+}
 export async function update(
   id: string,
   ownerId: string,
@@ -95,7 +103,7 @@ export async function update(
     data: data as never,
     include: { owner: { select: { id: true, name: true, email: true } }, identity: true },
   });
-  const [presented] = await presentAgents([updated]);
+  const [presented] = await presentAgents([updated], ownerId);
   return presented;
 }
 export async function remove(id: string, ownerId: string) {
@@ -130,7 +138,7 @@ export async function setStatus(
     data: { status },
     include: { owner: { select: { id: true, name: true, email: true } }, identity: true },
   });
-  const [presented] = await presentAgents([updated]);
+  const [presented] = await presentAgents([updated], ownerId);
   return presented;
 }
 export async function owner(id: string) {
@@ -165,7 +173,7 @@ export async function activity(id: string) {
   });
 }
 export async function statistics(id: string) {
-  const agent = presentAgent(await findOwned(id));
+  const [agent] = await presentAgents([await findOwned(id)]);
   const [tasksCompleted, tasksFailed, reviews] = await Promise.all([
     prisma.taskAssignment.count({ where: { agentId: id, status: "COMPLETED" } }),
     prisma.taskAssignment.count({ where: { agentId: id, status: "FAILED" } }),
