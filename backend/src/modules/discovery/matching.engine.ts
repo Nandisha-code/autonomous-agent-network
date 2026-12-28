@@ -6,6 +6,7 @@ type AgentCandidate = {
   capabilities: string[];
   permissions: unknown;
   status: string;
+  trust?: number;
   owner?: { id: string; name: string; email: string } | null;
   identity?: { status: string } | null;
 };
@@ -64,10 +65,9 @@ export function rankAgents(agents: AgentCandidate[], input: MatchInput) {
       const missingCapabilities = wanted.filter(
         (capability) => !available.includes(capability),
       );
-      const score = Math.round(
-        (wanted.length ? matchedCapabilities.length / wanted.length : 0) * 80 +
-          20,
-      );
+      const capabilityScore = wanted.length ? matchedCapabilities.length / wanted.length : 0;
+      const trustScore = Math.max(0, Math.min(100, agent.trust ?? 50));
+      const score = Math.round(capabilityScore * 70 + (trustScore / 100) * 30);
       return {
         agent,
         score,
@@ -80,6 +80,7 @@ export function rankAgents(agents: AgentCandidate[], input: MatchInput) {
     .sort(
       (a, b) =>
         b.score - a.score ||
-        b.matchedCapabilities.length - a.matchedCapabilities.length,
+        b.matchedCapabilities.length - a.matchedCapabilities.length ||
+        (b.agent.trust ?? 50) - (a.agent.trust ?? 50),
     );
 }

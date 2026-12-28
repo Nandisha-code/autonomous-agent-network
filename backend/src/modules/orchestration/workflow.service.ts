@@ -48,22 +48,15 @@ export async function autoRun(taskId: string, ownerId: string) {
     })
     .sort((a, b) => b.score - a.score);
   if (scored.length < 3) throw new AppError("At least three active, verified and permitted agents are required", 409, "INSUFFICIENT_AGENTS");
-  const roleOrder = (agent: (typeof scored)[number]["agent"]) => {
-    const value = `${agent.name} ${agent.agentType}`.toLowerCase();
-    if (value.includes("product")) return 0;
-    if (value.includes("architect")) return 1;
-    if (value.includes("planner") || value.includes("development")) return 2;
-    return 3;
-  };
-  const selected = [...scored].sort((a, b) => roleOrder(a.agent) - roleOrder(b.agent) || b.score - a.score).slice(0, 3);
+  const selected = scored.slice(0, 3);
 
   const assignments = await prisma.$transaction(async (tx) => {
     const created = [];
     for (const [index, selectedAgent] of selected.entries()) {
       const assignment = await tx.taskAssignment.upsert({
         where: { taskId_agentId: { taskId, agentId: selectedAgent.agent.id } },
-        create: { taskId, agentId: selectedAgent.agent.id, assignedById: ownerId, status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: use your ${selectedAgent.agent.agentType} role to contribute to the task.` },
-        update: { status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: use your ${selectedAgent.agent.agentType} role to contribute to the task.` },
+        create: { taskId, agentId: selectedAgent.agent.id, assignedById: ownerId, status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: contribute using your ${selectedAgent.agent.agentType} role and matched capabilities: ${selectedAgent.matched.join(", ") || "general analysis"}.` },
+        update: { status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: contribute using your ${selectedAgent.agent.agentType} role and matched capabilities: ${selectedAgent.matched.join(", ") || "general analysis"}.` },
       });
       created.push(assignment);
     }
@@ -79,11 +72,7 @@ export async function autoRun(taskId: string, ownerId: string) {
   for (const [index, assignment] of assignments.entries()) {
     const previous = outputs.map((output) => ({ agentId: output.agentId, output: output.output }));
     const selectedAgent = selected[index].agent;
-    const stageRole = index === 0
-      ? "Product Analyst: define concrete product and functional requirements."
-      : index === 1
-        ? "Tech Architect: use the Product Analyst handoff to design the technology stack and architecture. Map architecture decisions to the requirements; do not produce a generic template."
-        : "Development Planner: use every previous handoff, including requirements and architecture, to create an implementation roadmap with milestones, dependencies and delivery risks.";
+    const stageRole = `Use your registered agent type (${selectedAgent.agent.agentType}) and matched capabilities (${selectedAgent.matched.join(", ") || "general analysis"}) to make the strongest contribution to this task. Build on previous handoffs and do not produce a generic template.`;
     const handoff = previous.length
       ? JSON.stringify(previous, null, 2)
       : "No previous handoff. You are the first stage.";

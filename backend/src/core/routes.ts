@@ -26,7 +26,12 @@ coreApp.get("/api/v1/tasks/:id",wrap((req:any,res:any)=>{const u=auth(req);ok(re
 coreApp.delete("/api/v1/tasks/:id",wrap((req:any,res:any)=>{const u=auth(req);const task=engine.ownedTask(req.params.id,u.id);engine.tasks.splice(engine.tasks.indexOf(task),1);ok(res,{deleted:true,id:req.params.id})}));
 coreApp.post("/api/v1/tasks/:id/run",wrap(async(req:any,res:any)=>{const u=auth(req);ok(res,await engine.run(req.params.id,u.id))}));
 for(const action of ["pause","resume","stop"])coreApp.post(`/api/v1/tasks/:id/${action}`,wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.control(req.params.id,action,u.id))}));
-coreApp.get("/api/v1/discovery/search",wrap((req:any,res:any)=>{const u=auth(req);const t=engine.tasks.find(task=>task.ownerId===u.id);ok(res,t?engine.discover(t).map(m=>({...m,agent:engine.publicAgent(engine.agents.find(a=>a.id===m.agentId)!)})):[]}));
+coreApp.get("/api/v1/discovery/search",wrap((req:any,res:any)=>{
+  const u=auth(req);
+  const t=engine.tasks.find(task=>task.ownerId===u.id);
+  const results=t ? engine.discover(t).map(m=>({...m,agent:engine.publicAgent(engine.agents.find(a=>a.id===m.agentId)!)})) : [];
+  ok(res,results);
+}));
 coreApp.get("/api/v1/tasks/:id/assignments",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.ownedTask(req.params.id,u.id).team)}));
 coreApp.get("/api/v1/orchestration/tasks/:id",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.ownedTask(req.params.id,u.id))}));
 coreApp.get("/api/v1/communications/tasks/:id/messages",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.ownedTask(req.params.id,u.id).messages)}));

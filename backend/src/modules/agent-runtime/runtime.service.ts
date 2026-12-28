@@ -1,6 +1,6 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
-import { chat, fallbackText, llmConfigured } from "../../ai/llm.client";
+import { chat, llmConfigured } from "../../ai/llm.client";
 async function ownedExecution(id: string, userId: string) {
   const e = await prisma.agentExecution.findUnique({ where: { id } });
   if (!e) throw new AppError("Execution not found", 404, "NOT_FOUND");
@@ -46,23 +46,12 @@ async function runAgent(data: { userId?: string; requireOwnership: boolean; agen
     data: { executionId: e.id, message: "Execution started" },
   });
   try {
-    let text: string; let source = "llm";
-    if (llmConfigured()) {
-      try {
-        text = await chat([
-          { role: "system", content: `You are the ${a.name} agent in a sequential multi-agent workflow. Your registered agent type is ${a.agentType}. You may only perform work related to these capabilities: ${a.capabilities.join(", ")}. This is stage ${(data.context as any)?.stage || "unknown"} of ${(data.context as any)?.totalStages || "unknown"}. Previous handoffs are authoritative context. Use them explicitly, preserve useful requirements and decisions, and produce a complete concrete result for your assigned subtask. Never answer with a generic template when previous handoffs contain task-specific information.` },
-          { role: "user", content: JSON.stringify({ prompt: data.prompt, context: data.context }) },
-        ]);
-      } catch (llmError) {
-        source = "deterministic-fallback";
-        await prisma.executionLog.create({ data: { executionId: e.id, level: "WARN", message: `LLM unavailable (${llmError instanceof Error ? llmError.message : llmError}); used local fallback` } });
-        text = fallbackText(a.name, a.capabilities, data.prompt);
-      }
-    } else {
-      source = "deterministic-fallback";
-      text = fallbackText(a.name, a.capabilities, data.prompt);
-    }
-    const output: unknown = { text, model: source === "llm" ? process.env.CHAT_MODEL : source, source };
+    if (!llmConfigured()) throw new AppError("LLM is not configured. Set LLM_API_KEY, LLM_BASE_URL and CHAT_MODEL before running a workflow.", 503, "LLM_NOT_CONFIGURED");
+    const text = await chat([
+      { role: "system", content: `You are the ${a.name} agent in a sequential multi-agent workflow. Your registered agent type is ${a.agentType}. You may only perform work related to these capabilities: ${a.capabilities.join(", ")}. This is stage ${(data.context as any)?.stage || "unknown"} of ${(data.context as any)?.totalStages || "unknown"}. Previous handoffs are authoritative context. Use them explicitly, preserve useful requirements and decisions, and produce a complete concrete result for your assigned subtask. Never answer with a generic template when previous handoffs contain task-specific information.` },
+      { role: "user", content: JSON.stringify({ prompt: data.prompt, context: data.context }) },
+    ]);
+    const output: unknown = { text, model: process.env.CHAT_MODEL, source: "llm" };
     const done = await prisma.agentExecution.update({
       where: { id: e.id },
       data: {
@@ -93,7 +82,7 @@ async function runAgent(data: { userId?: string; requireOwnership: boolean; agen
     await prisma.executionLog.create({
       data: { executionId: e.id, level: "ERROR", message },
     });
-    throw new AppError(message, 502, "RUNTIME_ERROR");
+    throw error instanceof AppError ? error : new AppError(message, 502, "RUNTIME_ERROR");
   }
 }
 export async function executeForWorkflow(data: { agentId: string; taskId: string; assignmentId: string; prompt: string; context?: unknown }) { return runAgent({ ...data, requireOwnership: false }); }

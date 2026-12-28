@@ -27,10 +27,11 @@ async function candidates() {
   });
 }
 export async function search(input: DiscoveryInput) {
-  const ranked = rankAgents(await candidates(), input).slice(0, limit(input.limit));
-  const trust = await trustByAgent(ranked.map((r) => r.agent.id));
+  const available = await candidates();
+  const trust = await trustByAgent(available.map((agent) => agent.id));
+  const ranked = rankAgents(available.map((agent) => ({ ...agent, trust: trust.get(agent.id) ?? 50 })), input).slice(0, limit(input.limit));
   return ranked.map((r) => {
-    const score = trust.get(r.agent.id) ?? 50;
+    const score = r.agent.trust ?? 50;
     return {
       ...r,
       agentId: r.agent.id,
@@ -40,7 +41,7 @@ export async function search(input: DiscoveryInput) {
       identityStatus: r.agent.identity?.status || "NOT_REGISTERED",
       trust: score,
       match: r.score,
-      reason: `Capability match ${r.matchedCapabilities.join(", ") || "general"}, trust ${score}, status ${r.agent.status}`,
+      reason: `Capability match: ${r.matchedCapabilities.join(", ") || "general"}; trust: ${score}; verified identity; available; collaboration permission granted`,
     };
   });
 }
