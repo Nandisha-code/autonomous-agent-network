@@ -16,11 +16,13 @@ const agentSelect = {
   capabilities: true,
   permissions: true,
   status: true,
+  identity: { select: { status: true } },
+  owner: { select: { id: true, name: true, email: true } },
 } as const;
 const limit = (value?: number) => Math.min(Math.max(value || 20, 1), 100);
 async function candidates() {
   return prisma.agent.findMany({
-    where: { status: "ACTIVE" },
+    where: { status: "ACTIVE", identity: { is: { status: "VERIFIED" } } },
     select: agentSelect,
   });
 }
@@ -33,6 +35,9 @@ export async function search(input: DiscoveryInput) {
       ...r,
       agentId: r.agent.id,
       name: r.agent.name,
+      owner: r.agent.owner,
+      ownerName: r.agent.owner?.name || r.agent.owner?.email || "Unknown owner",
+      identityStatus: r.agent.identity?.status || "NOT_REGISTERED",
       trust: score,
       match: r.score,
       reason: `Capability match ${r.matchedCapabilities.join(", ") || "general"}, trust ${score}, status ${r.agent.status}`,

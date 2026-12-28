@@ -6,6 +6,8 @@ type AgentCandidate = {
   capabilities: string[];
   permissions: unknown;
   status: string;
+  owner?: { id: string; name: string; email: string } | null;
+  identity?: { status: string } | null;
 };
 export type MatchInput = {
   capabilities?: string[];
@@ -38,6 +40,7 @@ export function rankAgents(agents: AgentCandidate[], input: MatchInput) {
     .filter(
       (agent) =>
         agent.status === "ACTIVE" &&
+        permissionAllows(agent.permissions, ["collaborate"]) &&
         permissionAllows(agent.permissions, required),
     )
     .filter(
