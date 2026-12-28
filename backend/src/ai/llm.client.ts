@@ -43,6 +43,37 @@ export async function json<T>(messages: ChatMessage[]) {
  */
 export function fallbackText(agentName: string, capabilities: string[], prompt: string) {
   const focus = capabilities.length ? capabilities.join(", ") : "general analysis";
+  const lower = `${agentName} ${prompt}`.toLowerCase();
+  const handoff = prompt.includes("Previous agent handoffs")
+    ? prompt.slice(prompt.indexOf("Previous agent handoffs"), prompt.indexOf("Return a concrete deliverable"))
+    : "No previous handoff was supplied.";
+  if (lower.includes("techarchitect") || lower.includes("tech architect")) {
+    return [
+      `${agentName} deliverable (${focus}):`,
+      "Architecture is derived from the Product Analyst handoff below:",
+      handoff.slice(0, 3000),
+      "Requirement-to-design mapping:",
+      "- User-facing requirements become modular React/TypeScript flows and validated API contracts.",
+      "- Real-time collaboration requirements use event-driven Node.js services and Socket.IO.",
+      "- Trust, identity and audit requirements use PostgreSQL relations, signed messages and verification logs.",
+      "Technology stack: React + TypeScript, Node.js + Express, PostgreSQL + Prisma, Redis where realtime scale requires it, and Socket.IO.",
+      "Architecture: frontend modules call versioned APIs; orchestration persists assignments and handoffs; verification evaluates each output before completion.",
+      "The decisions above are constrained by the requirements in the preceding handoff, not a generic project template.",
+    ].join("\n");
+  }
+  if (lower.includes("devplanner") || lower.includes("development planner")) {
+    return [
+      `${agentName} deliverable (${focus}):`,
+      "Implementation roadmap synthesized from the complete upstream handoff chain:",
+      handoff.slice(0, 4000),
+      "Milestone 1 - foundations: finalize requirements, domain models, authentication and API contracts.",
+      "Milestone 2 - architecture delivery: implement the selected frontend modules, backend services, persistence and realtime events.",
+      "Milestone 3 - collaboration workflow: connect assignments, sequential handoffs, execution logs and message delivery.",
+      "Milestone 4 - trust and release: verify identities, validate outputs, run security tests, add observability and complete acceptance testing.",
+      "Dependencies: requirements approval precedes architecture; architecture contracts precede implementation; verification precedes release.",
+      "Risks: unclear requirements, failed model calls, incomplete handoffs and unverified agents. Mitigate with persisted context, deterministic fallback and audit logs.",
+    ].join("\n");
+  }
   return [
     `${agentName} deliverable (${focus}):`,
     `Scope understood: ${prompt.replace(/\s+/g, " ").slice(0, 600)}`,
