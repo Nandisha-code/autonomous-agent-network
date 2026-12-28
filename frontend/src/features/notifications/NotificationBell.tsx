@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { Bell, CheckCheck, CircleAlert, ListTodo, ShieldCheck, Sparkles } from "lucide-react";
 import { io, type Socket } from "socket.io-client";
 import { toast } from "react-toastify";
-import { api } from "@/lib/api";
+import { notificationsApi } from "@/api";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -29,7 +29,7 @@ export function NotificationBell({ onNavigate }: { onNavigate: (href: string) =>
 
   const load = useCallback(async () => {
     try {
-      const data = await api("/notifications");
+      const data = await notificationsApi.list();
       setItems(data.notifications || []); setUnread(data.unreadCount || 0);
     } catch (e: any) { toast.error(e.message); }
   }, []);
@@ -59,20 +59,20 @@ export function NotificationBell({ onNavigate }: { onNavigate: (href: string) =>
     if (!n.read) {
       setItems((p) => p.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
       setUnread((c) => Math.max(0, c - 1));
-      api(`/notifications/${n.id}/read`, { method: "PATCH", body: "{}" }).catch((e) => toast.error(e.message));
+      notificationsApi.markRead(n.id).catch((e) => toast.error(e.message));
     }
     setOpen(false);
     if (n.href) onNavigate(n.href);
   }
   async function readAll() {
     setItems((p) => p.map((x) => ({ ...x, read: true }))); setUnread(0);
-    try { await api("/notifications/read-all", { method: "POST", body: "{}" }); toast.success("All notifications read"); }
+    try { await notificationsApi.markAllRead(); toast.success("All notifications read"); }
     catch (e: any) { toast.error(e.message); load(); }
   }
 
   return (
     <div className="relative" ref={ref}>
-      <Button variant="ghost" size="sm" className="relative h-11 w-11 rounded-full" aria-label="Notifications" onClick={() => setOpen(!open)}>
+      <Button variant="ghost" size="sm" className="relative h-10 w-10 rounded-full" aria-label="Notifications" onClick={() => setOpen(!open)}>
         <Bell size={20} />
         {unread > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-accent-foreground">{unread}</span>}
         <span className={cn("absolute bottom-1 right-1 h-2 w-2 rounded-full", live ? "bg-success" : "bg-muted-foreground")} title={live ? "Live" : "Reconnecting"} />
@@ -97,6 +97,7 @@ export function NotificationBell({ onNavigate }: { onNavigate: (href: string) =>
               })}
               {!items.length && <p className="p-6 text-center text-sm text-muted-foreground">No notifications yet.</p>}
             </div>
+            <button type="button" onClick={() => { setOpen(false); onNavigate("/notifications"); }} className="w-full border-t px-4 py-3 text-center text-sm font-semibold text-success hover:bg-secondary">View all notifications</button>
           </motion.div>
         )}
       </AnimatePresence>
