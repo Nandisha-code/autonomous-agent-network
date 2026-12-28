@@ -139,11 +139,22 @@ export async function owner(id: string) {
 }
 export async function agentTasks(id: string) {
   await findOwned(id);
-  return prisma.taskAssignment.findMany({
+  // TaskAssignment has no `task` relation in the schema; join manually
+  // (include:{task} throws Prisma validation -> 500, same bug class as
+  // dashboard/tasks).
+  const rows = await prisma.taskAssignment.findMany({
     where: { agentId: id },
     orderBy: { createdAt: "desc" },
-    include: { task: { select: { id: true, title: true, status: true } } },
   });
+  const taskIds = [...new Set(rows.map((r) => r.taskId))];
+  const tasks = taskIds.length
+    ? await prisma.task.findMany({
+        where: { id: { in: taskIds } },
+        select: { id: true, title: true, status: true },
+      })
+    : [];
+  const taskById = new Map(tasks.map((t) => [t.id, t]));
+  return rows.map((r) => ({ ...r, task: taskById.get(r.taskId) || null }));
 }
 export async function activity(id: string) {
   await findOwned(id);
