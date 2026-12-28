@@ -6,26 +6,14 @@ import { executeForWorkflow } from "../agent-runtime/runtime.service";
 import { recalculate, recordReputationEvent } from "../reputation/reputation.service";
 import { checkAllOutputs } from "../verification/output.checker";
 import { recordPenalty } from "../security/security.service";
-import { notifyUser } from "../notifications/notification.service";
+import { selectTeam } from "../discovery/selection";
 
 type WorkflowEvaluation = { approved: boolean; summary: string; qualityScore: number; missingOutputs: string[]; criteriaResults: { criterion: string; passed: boolean; reason: string }[] };
 
 function isAllowed(permissions: unknown) {
-  if (!permissions) return false;
-  if (Array.isArray(permissions)) {
-    const values = permissions.map((permission) => String(permission).toLowerCase());
-    return values.includes("collaborate") || values.includes("allow-collaboration") || values.includes("allowcollaboration");
-  }
-  if (typeof permissions !== "object") return false;
+  if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) return true;
   const value = permissions as Record<string, unknown>;
-  if (value.available === false || value.canCollaborate === false || value.allowCollaboration === false || value.collaborate === false) return false;
-  return value.canCollaborate === true || value.allowCollaboration === true || value.collaborate === true;
-}
-
-function capabilityScore(agentCapabilities: string[], requiredCapabilities: string[]) {
-  const available = new Set(agentCapabilities.map((capability) => capability.toLowerCase()));
-  const matched = requiredCapabilities.filter((capability) => available.has(capability.toLowerCase()));
-  return { matched, score: requiredCapabilities.length ? matched.length / requiredCapabilities.length : 0 };
+  return value.available !== false && value.canCollaborate !== false && value.allowCollaboration !== false;
 }
 
 export async function autoRun(taskId: string, ownerId: string) {
@@ -39,62 +27,55 @@ export async function autoRun(taskId: string, ownerId: string) {
   const reputation = await prisma.reputationSnapshot.findMany({ where: { agentId: { in: candidates.map((agent) => agent.id) } }, orderBy: { createdAt: "desc" } });
   const reputationByAgent = new Map<string, number>();
   for (const snapshot of reputation) if (!reputationByAgent.has(snapshot.agentId)) reputationByAgent.set(snapshot.agentId, snapshot.score);
-  const scored = candidates
-    .filter((agent) => agent.identity?.status === "VERIFIED" && isAllowed(agent.permissions))
-    .map((agent) => {
-      const capability = capabilityScore(agent.capabilities, requiredCapabilities);
-      const reputationScore = reputationByAgent.get(agent.id) || 0;
-      return { agent, matched: capability.matched, score: capability.score * 0.7 + (reputationScore / 100) * 0.3, reputationScore };
-    })
-    .sort((a, b) => b.score - a.score);
-  if (scored.length < 3) throw new AppError("At least three active, verified and permitted agents are required", 409, "INSUFFICIENT_AGENTS");
-  const selected = scored.slice(0, 3);
+  // Shared selection: capability 70% + trust 15% + verified 10% +
+  // availability 5%; zero capability match is ineligible, verified is a
+  // score component (not a gate, so newly registered agents can be
+  // picked), top 3 distinct agents covering different skills in
+  // workflow order.
+  const selected = selectTeam(
+    candidates.map((agent) => ({
+      ...agent,
+      trust: reputationByAgent.get(agent.id) ?? 50,
+      verified: agent.identity?.status === "VERIFIED",
+      available: isAllowed(agent.permissions),
+    })),
+    requiredCapabilities,
+    3,
+  ).map((entry) => ({
+    agent: entry.agent,
+    matched: entry.matchedCapabilities,
+    capability: entry.capability,
+    match: entry.match,
+    score: entry.score,
+    reason: entry.reason,
+    reputationScore: entry.trust,
+  }));
+  if (selected.length < 3) throw new AppError(`At least three active, permitted agents matching the required capabilities (${requiredCapabilities.join(", ") || "none detected"}) are required`, 409, "INSUFFICIENT_AGENTS");
 
   const assignments = await prisma.$transaction(async (tx) => {
     const created = [];
     for (const [index, selectedAgent] of selected.entries()) {
       const assignment = await tx.taskAssignment.upsert({
         where: { taskId_agentId: { taskId, agentId: selectedAgent.agent.id } },
-        create: { taskId, agentId: selectedAgent.agent.id, assignedById: ownerId, status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: contribute using your ${selectedAgent.agent.agentType} role and matched capabilities: ${selectedAgent.matched.join(", ") || "general analysis"}.` },
-        update: { status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: contribute using your ${selectedAgent.agent.agentType} role and matched capabilities: ${selectedAgent.matched.join(", ") || "general analysis"}.` },
+        create: { taskId, agentId: selectedAgent.agent.id, assignedById: ownerId, status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: cover ${selectedAgent.capability} for this task. ${selectedAgent.reason}` },
+        update: { status: "ACCEPTED", acceptedAt: new Date(), instructions: `Stage ${index + 1}: cover ${selectedAgent.capability} for this task. ${selectedAgent.reason}` },
       });
       created.push(assignment);
     }
     const plan = { taskId, steps: created.map((assignment, index) => ({ order: index + 1, assignmentId: assignment.id, agentId: assignment.agentId, status: "PENDING" })) };
     await tx.workflowPlan.upsert({ where: { taskId }, create: { taskId, plan, status: "READY" }, update: { plan, status: "READY" } });
     await tx.task.update({ where: { id: taskId }, data: { status: "RUNNING", startedAt: new Date() } });
-    await tx.taskTimeline.create({ data: { taskId, event: "WORKFLOW_AGENTS_SELECTED", metadata: { agentIds: created.map((assignment) => assignment.agentId) } } });
-    await tx.auditLog.create({ data: { actorId: ownerId, taskId, eventType: "WORKFLOW_AGENTS_SELECTED", metadata: { agentIds: created.map((assignment) => assignment.agentId) } } });
+    await tx.taskTimeline.create({ data: { taskId, event: "WORKFLOW_AGENTS_SELECTED", metadata: { agentIds: created.map((assignment) => assignment.agentId), selection: selected.map(({ agent, capability, matched, match, score, reason }) => ({ agentId: agent.id, name: agent.name, capability, matchedCapabilities: matched, match, score, reason })) } as never } });
+    await tx.auditLog.create({ data: { actorId: ownerId, taskId, eventType: "WORKFLOW_AGENTS_SELECTED", metadata: { agentIds: created.map((assignment) => assignment.agentId), selection: selected.map(({ agent, capability, matched, match, score, reason }) => ({ agentId: agent.id, name: agent.name, capability, matchedCapabilities: matched, match, score, reason })) } as never } });
     return created;
   });
 
   const outputs: { assignmentId: string; agentId: string; output: unknown }[] = [];
   for (const [index, assignment] of assignments.entries()) {
     const previous = outputs.map((output) => ({ agentId: output.agentId, output: output.output }));
-    const selectedAgent = selected[index].agent;
-    const stageRole = `Use your registered agent type (${selectedAgent.agent.agentType}) and matched capabilities (${selectedAgent.matched.join(", ") || "general analysis"}) to make the strongest contribution to this task. Build on previous handoffs and do not produce a generic template.`;
-    const handoff = previous.length
-      ? JSON.stringify(previous, null, 2)
-      : "No previous handoff. You are the first stage.";
-    const prompt = `You are stage ${index + 1} of ${assignments.length} in a collaborative StarTrust workflow.\n${stageRole}\n\nTask title: ${task.title}\nTask description: ${task.description}\nAcceptance criteria: ${task.acceptanceCriteria || "Produce a complete, relevant and verifiable result."}\n\nPrevious agent handoffs (authoritative input):\n${handoff}\n\nReturn a concrete deliverable for your role. Explicitly reference relevant previous decisions and identify assumptions. Do not ignore or replace the previous handoffs with generic content.`;
-    await prisma.taskAssignment.update({ where: { id: assignment.id }, data: { status: "IN_PROGRESS" } });
-    let execution;
-    try {
-      execution = await executeForWorkflow({ agentId: assignment.agentId, taskId, assignmentId: assignment.id, prompt, context: { stage: index + 1, totalStages: assignments.length, role: stageRole, capabilities: task.capabilities, previousHandoffs: previous, inputAgent: selectedAgent.name } });
-    } catch (error) {
-      await prisma.taskAssignment.update({ where: { id: assignment.id }, data: { status: "FAILED", output: { error: error instanceof Error ? error.message : String(error) } as never } });
-      throw error;
-    }
+    const execution = await executeForWorkflow({ agentId: assignment.agentId, taskId, assignmentId: assignment.id, prompt: `Complete stage ${index + 1} of the task. Task: ${task.title}\n\n${task.description}\n\nAcceptance criteria: ${task.acceptanceCriteria || "Produce a complete, relevant and verifiable result."}\n\nPrevious agent handoffs: ${JSON.stringify(previous)}`, context: { stage: index + 1, totalStages: assignments.length, capabilities: task.capabilities } });
     outputs.push({ assignmentId: assignment.id, agentId: assignment.agentId, output: execution.output });
-    await prisma.agentMessage.create({
-      data: {
-        taskId,
-        senderAgentId: assignment.agentId,
-        recipientAgentId: assignments[index + 1]?.agentId,
-        content: JSON.stringify(execution.output),
-        messageType: assignments[index + 1] ? "WORKFLOW_HANDOFF" : "WORKFLOW_RESULT",
-      },
-    });
+    if (assignments[index + 1]) await prisma.agentMessage.create({ data: { taskId, senderAgentId: assignment.agentId, recipientAgentId: assignments[index + 1].agentId, content: JSON.stringify(execution.output), messageType: "WORKFLOW_HANDOFF" } });
   }
 
   const localEvaluation = (): WorkflowEvaluation => {
@@ -103,7 +84,7 @@ export async function autoRun(taskId: string, ownerId: string) {
     return { approved: passed, summary: passed ? "All agent outputs contain the required sections." : "Some outputs missed required sections.", qualityScore: passed ? 90 : 40, missingOutputs: checks.flatMap((c) => c.missing), criteriaResults: checks.map((c, i) => ({ criterion: `stage-${i + 1}`, passed: c.passed, reason: c.reason })) };
   };
   const evaluation = llmConfigured() ? await json<WorkflowEvaluation>([
-    { role: "system", content: "You are the StarTrust verification engine. Evaluate every output against the acceptance criteria. Return JSON with approved boolean, summary, qualityScore from 0 to 100, missingOutputs array, and criteriaResults array containing criterion, passed boolean and reason. Do not approve missing or incomplete work." },
+    { role: "system", content: "You are the AgentTrust verification engine. Evaluate every output against the acceptance criteria. Return JSON with approved boolean, summary, qualityScore from 0 to 100, missingOutputs array, and criteriaResults array containing criterion, passed boolean and reason. Do not approve missing or incomplete work." },
     { role: "user", content: JSON.stringify({ task: { title: task.title, description: task.description, acceptanceCriteria: task.acceptanceCriteria }, outputs }) },
   ]).catch(() => localEvaluation()) : localEvaluation();
   const outputChecks = checkAllOutputs(task, outputs.map((output) => output.output));
@@ -122,6 +103,5 @@ export async function autoRun(taskId: string, ownerId: string) {
     await tx.auditLog.create({ data: { actorId: ownerId, taskId, eventType: approved ? "WORKFLOW_VERIFIED" : "WORKFLOW_VERIFICATION_FAILED", metadata: { evaluation, outputChecks } as never } });
   });
   await Promise.all(selected.map(({ agent }) => recalculate(agent.id)));
-  notifyUser(ownerId, approved ? "Workflow completed" : "Workflow needs review", `${task.title} ${approved ? "completed successfully" : "requires review of its outputs"}.`, approved ? "success" : "warning", "/orchestration");
-  return { taskId, status: approved ? "COMPLETED" : "RUNNING", selectedAgents: selected.map(({ agent, matched, reputationScore }) => ({ id: agent.id, name: agent.name, matchedCapabilities: matched, reputationScore })), evaluation, outputChecks, outputs };
+  return { taskId, status: approved ? "COMPLETED" : "RUNNING", selectedAgents: selected.map(({ agent, matched, capability, match, score, reason, reputationScore }) => ({ id: agent.id, name: agent.name, capability, matchedCapabilities: matched, match, score, reason, reputationScore })), evaluation, outputChecks, outputs };
 }
