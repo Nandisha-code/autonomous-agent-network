@@ -25,6 +25,7 @@ type Agent = {
   capabilities?: string[];
   status?: string;
   trust?: number;
+  baseTrust?: number;
   reputationScore?: number;
   verified?: boolean;
   history?: { delta?: number; reason?: string }[];
@@ -142,6 +143,7 @@ function PodiumCard({ agent, rank }: { agent: Agent; rank: number }) {
           {trustOf(agent)}<span className="text-sm font-semibold text-muted-foreground"> / 100 trust</span>
         </p>
         <div className="mt-3 w-full"><TrustBar score={trustOf(agent)} delay={rank * 0.08} /></div>
+        <p className="mt-2 text-[11px] text-muted-foreground">Base {agent.baseTrust ?? "—"} {rewards >= 0 ? "+" : ""}{rewards} rewards {penalties} penalties = {trustOf(agent)} trust</p>
         <div className="mt-3 flex gap-3 text-xs font-bold">
           <span className="inline-flex items-center gap-1 text-success"><TrendingUp size={14} />+{rewards} rewards</span>
           <span className="inline-flex items-center gap-1 text-destructive"><TrendingDown size={14} />{penalties} penalties</span>
