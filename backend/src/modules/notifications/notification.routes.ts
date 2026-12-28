@@ -5,10 +5,10 @@ import { notifications } from "./notification.service";
 
 const router = Router();
 router.use(requireAuth);
-router.get("/", (req, res) => sendResponse(res, notifications.list(req.user!.id)));
-router.post("/read-all", (req, res) => sendResponse(res, notifications.markAllRead(req.user!.id)));
-router.patch("/:id/read", (req, res, next) => {
-  try { sendResponse(res, notifications.markRead(req.user!.id, String(req.params.id))); }
+router.get("/", async (req, res, next) => { try { sendResponse(res, await notifications.list(req.user!.id)); } catch (e) { next(e); } });
+router.post("/read-all", async (req, res, next) => { try { sendResponse(res, await notifications.markAllRead(req.user!.id)); } catch (e) { next(e); } });
+router.patch("/:id/read", async (req, res, next) => {
+  try { sendResponse(res, await notifications.markRead(req.user!.id, String(req.params.id))); }
   catch (error) { next(error); }
 });
 export default router;
