@@ -36,16 +36,30 @@ export function NotificationBell({ onNavigate }: { onNavigate: (href: string) =>
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
+    const t = setInterval(load, 30000);
+    return () => clearInterval(t);
+  }, [load]);
+  useEffect(() => {
     const socket: Socket = io({ auth: { token: localStorage.getItem("agenttrust_token") }, transports: ["websocket", "polling"] });
     socket.on("connect", () => setLive(true));
     socket.on("disconnect", () => setLive(false));
     socket.on("notification:new", (n: AppNotification) => {
-      setItems((prev) => [n, ...prev.filter((x) => x.id !== n.id)]);
-      setUnread((c) => c + 1);
+      // Only count genuinely new unread items: a re-delivered socket
+      // event for an already-listed notification must not inflate the
+      // badge beyond the unread items in the list.
+      setItems((prev) => {
+        if (prev.some((x) => x.id === n.id)) return prev.map((x) => (x.id === n.id ? n : x));
+        if (!n.read) setUnread((c) => c + 1);
+        return [n, ...prev];
+      });
       toast.info(`${n.title} — ${n.message}`, { toastId: `notification-${n.id}` });
     });
     socket.on("notification:read", (n: AppNotification) =>
-      setItems((prev) => prev.map((x) => (x.id === n.id ? n : x))));
+      setItems((prev) => {
+        const was = prev.find((x) => x.id === n.id);
+        if (was && !was.read && n.read) setUnread((c) => Math.max(0, c - 1));
+        return prev.map((x) => (x.id === n.id ? n : x));
+      }));
     socket.on("notification:read-all", () => { setItems((p) => p.map((x) => ({ ...x, read: true }))); setUnread(0); });
     return () => { socket.disconnect(); };
   }, []);
@@ -72,9 +86,9 @@ export function NotificationBell({ onNavigate }: { onNavigate: (href: string) =>
 
   return (
     <div className="relative" ref={ref}>
-      <Button variant="ghost" size="sm" className="relative h-11 w-11 rounded-full" aria-label="Notifications" onClick={() => setOpen(!open)}>
+      <Button variant="ghost" size="sm" className="relative h-11 w-11 rounded-full" aria-label="Notifications" onClick={() => { if (!open) load(); setOpen(!open); }}>
         <Bell size={20} />
-        {unread > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-accent-foreground">{unread}</span>}
+        {unread > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-accent-foreground">{unread > 99 ? "99+" : unread}</span>}
         <span className={cn("absolute bottom-1 right-1 h-2 w-2 rounded-full", live ? "bg-success" : "bg-muted-foreground")} title={live ? "Live" : "Reconnecting"} />
       </Button>
       <AnimatePresence>
