@@ -5,6 +5,7 @@ import { verifySignature } from "../identity/signature.service";
 import { checkOutput } from "../verification/output.checker";
 import { recordPenalty } from "./security.service";
 import { recalculate } from "../reputation/reputation.service";
+import { notifyUser } from "../notifications/notification.service";
 
 const IMPACT: Record<string, number> = {
   impersonation: -30,
@@ -136,6 +137,7 @@ export async function runAttack(ownerId: string, type: string) {
     },
   });
   if (!succeeded) await recalculate(attacker.id).catch(() => undefined);
+  notifyUser(ownerId, succeeded ? "Security alert" : "Attack blocked", `${type}: ${response}`, "security", "/security");
   return succeeded
     ? { ...event, type, attackType: type, status: "SUCCEEDED", succeeded, response, reputationImpact: 0 }
     : present(event, type, response);
