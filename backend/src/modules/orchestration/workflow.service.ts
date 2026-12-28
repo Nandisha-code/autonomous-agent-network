@@ -7,6 +7,7 @@ import { recalculate, recordReputationEvent } from "../reputation/reputation.ser
 import { checkAllOutputs } from "../verification/output.checker";
 import { recordPenalty } from "../security/security.service";
 import { selectTeam } from "../discovery/selection";
+import { notifyUser } from "../notifications/notification.service";
 
 type WorkflowEvaluation = { approved: boolean; summary: string; qualityScore: number; missingOutputs: string[]; criteriaResults: { criterion: string; passed: boolean; reason: string }[] };
 
@@ -50,7 +51,12 @@ export async function autoRun(taskId: string, ownerId: string) {
     reason: entry.reason,
     reputationScore: entry.trust,
   }));
-  if (selected.length < 3) throw new AppError(`At least three active, permitted agents matching the required capabilities (${requiredCapabilities.join(", ") || "none detected"}) are required`, 409, "INSUFFICIENT_AGENTS");
+  if (selected.length < 3) {
+    await prisma.task.update({ where: { id: taskId }, data: { status: "READY" } }).catch(() => undefined);
+    throw new AppError(`At least three active, permitted agents matching the required capabilities (${requiredCapabilities.join(", ") || "none detected"}) are required; only ${selected.length} matched. Register more agents with those capabilities.`, 409, "INSUFFICIENT_AGENTS");
+  }
+  if (new Set(selected.map((s) => s.agent.id)).size !== selected.length)
+    throw new AppError("Discovery selected the same agent twice; please retry", 409, "DUPLICATE_AGENT");
 
   const assignments = await prisma.$transaction(async (tx) => {
     const created = [];
@@ -72,6 +78,10 @@ export async function autoRun(taskId: string, ownerId: string) {
 
   const outputs: { assignmentId: string; agentId: string; output: unknown }[] = [];
   for (const [index, assignment] of assignments.entries()) {
+    const current = await prisma.task.findUnique({ where: { id: taskId }, select: { status: true } });
+    if (current && ["PAUSED", "CANCELLED"].includes(current.status)) {
+      return { taskId, status: current.status, selectedAgents: [], evaluation: null, outputChecks: [], outputs };
+    }
     const previous = outputs.map((output) => ({ agentId: output.agentId, output: output.output }));
     const execution = await executeForWorkflow({ agentId: assignment.agentId, taskId, assignmentId: assignment.id, prompt: `Complete stage ${index + 1} of the task. Task: ${task.title}\n\n${task.description}\n\nAcceptance criteria: ${task.acceptanceCriteria || "Produce a complete, relevant and verifiable result."}\n\nPrevious agent handoffs: ${JSON.stringify(previous)}`, context: { stage: index + 1, totalStages: assignments.length, capabilities: task.capabilities } });
     outputs.push({ assignmentId: assignment.id, agentId: assignment.agentId, output: execution.output });
@@ -98,10 +108,11 @@ export async function autoRun(taskId: string, ownerId: string) {
     await tx.verification.upsert({ where: { taskId }, create: { taskId, status: approved ? "APPROVED" : "REJECTED", criteria: { text: task.acceptanceCriteria }, summary: evaluation.summary }, update: { status: approved ? "APPROVED" : "REJECTED", summary: evaluation.summary } });
     for (const output of outputs) await tx.assignmentVerification.upsert({ where: { assignmentId: output.assignmentId }, create: { assignmentId: output.assignmentId, status: approved ? "APPROVED" : "REJECTED", output: output.output as never, feedback: evaluation.summary }, update: { status: approved ? "APPROVED" : "REJECTED", output: output.output as never, feedback: evaluation.summary } });
     await tx.taskResult.create({ data: { taskId, result: { evaluation, outputChecks, outputs } as never } });
-    await tx.task.update({ where: { id: taskId }, data: { status: approved ? "COMPLETED" : "RUNNING", completedAt: approved ? new Date() : null, result: { evaluation, outputChecks, outputs } as never } });
-    await tx.taskTimeline.create({ data: { taskId, event: approved ? "WORKFLOW_VERIFIED" : "WORKFLOW_VERIFICATION_FAILED", toStatus: approved ? "COMPLETED" : "RUNNING", metadata: { evaluation, outputChecks } as never } });
+    await tx.task.update({ where: { id: taskId }, data: { status: approved ? "COMPLETED" : "READY", completedAt: approved ? new Date() : null, result: { evaluation, outputChecks, outputs } as never } });
+    await tx.taskTimeline.create({ data: { taskId, event: approved ? "WORKFLOW_VERIFIED" : "WORKFLOW_VERIFICATION_FAILED", toStatus: approved ? "COMPLETED" : "READY", metadata: { evaluation, outputChecks } as never } });
     await tx.auditLog.create({ data: { actorId: ownerId, taskId, eventType: approved ? "WORKFLOW_VERIFIED" : "WORKFLOW_VERIFICATION_FAILED", metadata: { evaluation, outputChecks } as never } });
   });
   await Promise.all(selected.map(({ agent }) => recalculate(agent.id)));
-  return { taskId, status: approved ? "COMPLETED" : "RUNNING", selectedAgents: selected.map(({ agent, matched, capability, match, score, reason, reputationScore }) => ({ id: agent.id, name: agent.name, capability, matchedCapabilities: matched, match, score, reason, reputationScore })), evaluation, outputChecks, outputs };
+  notifyUser(ownerId, approved ? "Task completed" : "Task needs review", task.title, approved ? "success" : "warning", "/tasks");
+  return { taskId, status: approved ? "COMPLETED" : "READY", selectedAgents: selected.map(({ agent, matched, capability, match, score, reason, reputationScore }) => ({ id: agent.id, name: agent.name, capability, matchedCapabilities: matched, match, score, reason, reputationScore })), evaluation, outputChecks, outputs };
 }
