@@ -19,6 +19,9 @@ export function presentAgent(agent: any, trust?: number) {
     ...agent,
     ownerEmail: agent.owner?.email,
     verified: agent.identity?.status === "VERIFIED",
+    identityStatus: agent.identity?.status || "NOT_REGISTERED",
+    identityKeyVersion: agent.identity?.keyVersion || null,
+    identityAlgorithm: agent.identity?.keyAlgorithm || null,
     trust: score,
     reputationScore: score,
     permissions: Array.isArray(agent.permissions)
