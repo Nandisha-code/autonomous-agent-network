@@ -17,33 +17,30 @@ const agentSelect = {
   permissions: true,
   status: true,
   identity: { select: { status: true } },
-  owner: { select: { id: true, name: true, email: true } },
 } as const;
 const limit = (value?: number) => Math.min(Math.max(value || 20, 1), 100);
 async function candidates() {
-  return prisma.agent.findMany({
-    where: { status: "ACTIVE", identity: { is: { status: "VERIFIED" } } },
+  const agents = await prisma.agent.findMany({
+    where: { status: "ACTIVE" },
     select: agentSelect,
   });
+  const trust = await trustByAgent(agents.map((agent) => agent.id));
+  return agents.map((agent) => ({
+    ...agent,
+    trust: trust.get(agent.id) ?? 50,
+    verified: agent.identity?.status === "VERIFIED",
+  }));
 }
 export async function search(input: DiscoveryInput) {
-  const available = await candidates();
-  const trust = await trustByAgent(available.map((agent) => agent.id));
-  const ranked = rankAgents(available.map((agent) => ({ ...agent, trust: trust.get(agent.id) ?? 50 })), input).slice(0, limit(input.limit));
-  return ranked.map((r) => {
-    const score = r.agent.trust ?? 50;
-    return {
-      ...r,
-      agentId: r.agent.id,
-      name: r.agent.name,
-      owner: r.agent.owner,
-      ownerName: r.agent.owner?.name || r.agent.owner?.email || "Unknown owner",
-      identityStatus: r.agent.identity?.status || "NOT_REGISTERED",
-      trust: score,
-      match: r.score,
-      reason: `Capability match: ${r.matchedCapabilities.join(", ") || "general"}; trust: ${score}; verified identity; available; collaboration permission granted`,
-    };
-  });
+  const ranked = rankAgents(await candidates(), input).slice(0, limit(input.limit));
+  return ranked.map((r) => ({
+    ...r,
+    agentId: r.agent.id,
+    name: r.agent.name,
+    trust: r.agent.trust ?? 50,
+    match: r.match,
+    reason: r.reason,
+  }));
 }
 export async function match(
   userId: string,
