@@ -1,2 +1,2 @@
 import test from "node:test";import assert from "node:assert";import {Engine} from "../../../src/core/engine";
-test("discovery",()=>{const e=new Engine();assert.equal(e.discover(e.createTask("demo-owner","VOXORA","features architecture roadmap")).length,3)});
+test("discovery",()=>{const e=new Engine();e.createAgent("owner",{name:"A",capabilities:["product planning"],permissions:["collaborate"]});e.createAgent("owner",{name:"B",capabilities:["architecture"],permissions:["collaborate"]});e.createAgent("owner",{name:"C",capabilities:["development planning"],permissions:["collaborate"]});assert.equal(e.discover(e.createTask("owner","VOXORA","features architecture roadmap")).length,3)});

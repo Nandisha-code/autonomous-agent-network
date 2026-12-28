@@ -10,8 +10,9 @@ const findOwned = async (id: string, ownerId?: string) => {
       identity: true,
     },
   });
-  if (!agent || (ownerId && agent.ownerId !== ownerId))
-    throw new AppError("Agent not found", 404, "NOT_FOUND");
+  if (!agent) throw new AppError("Agent not found", 404, "NOT_FOUND");
+  if (ownerId && agent.ownerId !== ownerId)
+    throw new AppError("You do not have permission to edit this agent", 403, "FORBIDDEN");
   return agent;
 };
 export async function create(ownerId: string, data: Record<string, unknown>) {

@@ -21,8 +21,9 @@ const transitions: Record<string, TaskStatus[]> = {
 
 async function owned(id: string, ownerId: string) {
   const task = await prisma.task.findUnique({ where: { id } });
-  if (!task || task.ownerId !== ownerId)
-    throw new AppError("Task not found", 404, "NOT_FOUND");
+  if (!task) throw new AppError("Task not found", 404, "NOT_FOUND");
+  if (task.ownerId !== ownerId)
+    throw new AppError("You do not have access to this task", 403, "FORBIDDEN");
   return task;
 }
 
