@@ -1,6 +1,7 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
 import { recordPenalty } from "../security/security.service";
+import { notifyUser } from "../notifications/notification.service";
 async function getReview(id: string, u: string) {
   const r = await prisma.review.findUnique({ where: { id } });
   if (!r || r.reviewerId !== u)
@@ -42,13 +43,31 @@ export async function create(
     await recordPenalty(d.agentId, "FAKE_REVIEW_ATTEMPT", -20, { reason: "Duplicate review attempted", taskId: d.taskId });
     throw new AppError("A review already exists for this task and agent", 409, "DUPLICATE_REVIEW");
   }
-  return prisma.review.create({ data: d as never });
+  const review = await prisma.review.create({ data: { reviewerId: u, ...d } as never });
+  notifyUser(u, "Review submitted", "Your agent review was submitted.", "success", "/reviews");
+  if (agent && agent.ownerId !== u) notifyUser(agent.ownerId, "New agent review", `A new review was submitted for ${agent.name}.`, "info", "/reviews");
+  return review;
 }
-export const list = () =>
-  prisma.review.findMany({
+export async function list() {
+  const rows = await prisma.review.findMany({
     where: { status: "PUBLISHED" },
     orderBy: { createdAt: "desc" },
   });
+  const [users, tasks, agents] = await Promise.all([
+    prisma.user.findMany({ where: { id: { in: rows.map((row) => row.reviewerId) } }, select: { id: true, name: true, email: true } }),
+    prisma.task.findMany({ where: { id: { in: rows.map((row) => row.taskId) } }, select: { id: true, title: true } }),
+    prisma.agent.findMany({ where: { id: { in: rows.map((row) => row.agentId) } }, select: { id: true, name: true } }),
+  ]);
+  const userById = new Map(users.map((user) => [user.id, user]));
+  const taskById = new Map(tasks.map((task) => [task.id, task]));
+  const agentById = new Map(agents.map((agent) => [agent.id, agent]));
+  return rows.map((row) => ({
+    ...row,
+    reviewerName: userById.get(row.reviewerId)?.name || userById.get(row.reviewerId)?.email || "User",
+    taskTitle: taskById.get(row.taskId)?.title || "Task",
+    agentName: agentById.get(row.agentId)?.name || "Agent",
+  }));
+}
 export const get = (id: string, u: string) => getReview(id, u);
 export const agent = (id: string) =>
   prisma.review.findMany({
@@ -61,13 +80,18 @@ export async function update(
   d: { rating?: number; comment?: string },
 ) {
   await getReview(id, u);
-  return prisma.review.update({ where: { id }, data: d });
+  const review = await prisma.review.update({ where: { id }, data: d });
+  notifyUser(u, "Review updated", "Your agent review was updated.", "info", "/reviews");
+  return review;
 }
 export async function remove(id: string, u: string) {
   await getReview(id, u);
   await prisma.review.delete({ where: { id } });
+  notifyUser(u, "Review deleted", "Your agent review was deleted.", "warning", "/reviews");
 }
 export async function report(id: string, u: string) {
   await getReview(id, u);
-  return prisma.review.update({ where: { id }, data: { status: "REPORTED" } });
+  const review = await prisma.review.update({ where: { id }, data: { status: "REPORTED" } });
+  notifyUser(u, "Review reported", "The review was reported for moderation.", "warning", "/reviews");
+  return review;
 }
