@@ -20,8 +20,9 @@ import {
   TooltipTrigger,
 } from '@/components/ui/tooltip';
 import { NotificationBell } from '@/features/notifications/NotificationBell';
-import HowItWorks from './Howitworks';
+
 import { toast } from 'react-toastify';
+import HowItWorks from './HowItWorks';
 
 interface Props {
   user: any;
@@ -121,14 +122,14 @@ export function AppHeader({
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-muted-foreground"
               size={18}
             />
-            <Input
-              ref={searchRef}
-              aria-label="Search"
-              className="h-10 w-full rounded-full bg-card pl-11 pr-4 text-sm shadow-sm md:pr-20"
-              placeholder="Search agents, tasks, activity…"
-              value={query}
-              onChange={(e) => onQuery(e.target.value)}
-            />
+              <Input
+                ref={searchRef}
+                aria-label="Search"
+                className="h-10 w-full rounded-full bg-card pl-11 pr-4 text-sm shadow-sm md:pr-20"
+                placeholder="Search agents, tasks, activity…"
+                value={query}
+                onChange={(e) => onQuery(e.target.value)}
+              />
             <kbd className="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded-md border bg-muted px-2 py-0.5 text-[11px] font-semibold text-muted-foreground md:block">
               Ctrl K
             </kbd>
