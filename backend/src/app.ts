@@ -30,7 +30,7 @@ app.use(express.json());
 app.get("/api/health", (_req, res) => {
   res.status(200).json({
     success: true,
-    message: "StarTrust API is running",
+    message: "AgentTrust API is running",
     mode: "database",
   });
 });
@@ -43,6 +43,7 @@ app.use("/api/v1/tasks", taskRoutes);
 app.use("/api/v1/discovery", discoveryRoutes);
 app.use("/api/v1", assignmentRoutes);
 app.use("/api/v1/orchestration", orchestrationRoutes);
+app.use("/api/v1/runtime", monitoringRoutes);
 app.use("/api/v1/runtime", runtimeRoutes);
 app.use("/api/v1/communications", communicationRoutes);
 app.use("/api/v1/verification", verificationRoutes);
