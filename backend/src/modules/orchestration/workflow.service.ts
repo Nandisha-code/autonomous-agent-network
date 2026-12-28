@@ -6,13 +6,20 @@ import { executeForWorkflow } from "../agent-runtime/runtime.service";
 import { recalculate, recordReputationEvent } from "../reputation/reputation.service";
 import { checkAllOutputs } from "../verification/output.checker";
 import { recordPenalty } from "../security/security.service";
+import { notifyUser } from "../notifications/notification.service";
 
 type WorkflowEvaluation = { approved: boolean; summary: string; qualityScore: number; missingOutputs: string[]; criteriaResults: { criterion: string; passed: boolean; reason: string }[] };
 
 function isAllowed(permissions: unknown) {
-  if (!permissions || typeof permissions !== "object" || Array.isArray(permissions)) return true;
+  if (!permissions) return false;
+  if (Array.isArray(permissions)) {
+    const values = permissions.map((permission) => String(permission).toLowerCase());
+    return values.includes("collaborate") || values.includes("allow-collaboration") || values.includes("allowcollaboration");
+  }
+  if (typeof permissions !== "object") return false;
   const value = permissions as Record<string, unknown>;
-  return value.available !== false && value.canCollaborate !== false && value.allowCollaboration !== false;
+  if (value.available === false || value.canCollaborate === false || value.allowCollaboration === false || value.collaborate === false) return false;
+  return value.canCollaborate === true || value.allowCollaboration === true || value.collaborate === true;
 }
 
 function capabilityScore(agentCapabilities: string[], requiredCapabilities: string[]) {
@@ -39,10 +46,16 @@ export async function autoRun(taskId: string, ownerId: string) {
       const reputationScore = reputationByAgent.get(agent.id) || 0;
       return { agent, matched: capability.matched, score: capability.score * 0.7 + (reputationScore / 100) * 0.3, reputationScore };
     })
-    .filter((candidate) => !requiredCapabilities.length || candidate.matched.length > 0)
     .sort((a, b) => b.score - a.score);
   if (scored.length < 3) throw new AppError("At least three active, verified and permitted agents are required", 409, "INSUFFICIENT_AGENTS");
-  const selected = scored.slice(0, 3);
+  const roleOrder = (agent: (typeof scored)[number]["agent"]) => {
+    const value = `${agent.name} ${agent.agentType}`.toLowerCase();
+    if (value.includes("product")) return 0;
+    if (value.includes("architect")) return 1;
+    if (value.includes("planner") || value.includes("development")) return 2;
+    return 3;
+  };
+  const selected = [...scored].sort((a, b) => roleOrder(a.agent) - roleOrder(b.agent) || b.score - a.score).slice(0, 3);
 
   const assignments = await prisma.$transaction(async (tx) => {
     const created = [];
@@ -65,9 +78,34 @@ export async function autoRun(taskId: string, ownerId: string) {
   const outputs: { assignmentId: string; agentId: string; output: unknown }[] = [];
   for (const [index, assignment] of assignments.entries()) {
     const previous = outputs.map((output) => ({ agentId: output.agentId, output: output.output }));
-    const execution = await executeForWorkflow({ agentId: assignment.agentId, taskId, assignmentId: assignment.id, prompt: `Complete stage ${index + 1} of the task. Task: ${task.title}\n\n${task.description}\n\nAcceptance criteria: ${task.acceptanceCriteria || "Produce a complete, relevant and verifiable result."}\n\nPrevious agent handoffs: ${JSON.stringify(previous)}`, context: { stage: index + 1, totalStages: assignments.length, capabilities: task.capabilities } });
+    const selectedAgent = selected[index].agent;
+    const stageRole = index === 0
+      ? "Product Analyst: define concrete product and functional requirements."
+      : index === 1
+        ? "Tech Architect: use the Product Analyst handoff to design the technology stack and architecture. Map architecture decisions to the requirements; do not produce a generic template."
+        : "Development Planner: use every previous handoff, including requirements and architecture, to create an implementation roadmap with milestones, dependencies and delivery risks.";
+    const handoff = previous.length
+      ? JSON.stringify(previous, null, 2)
+      : "No previous handoff. You are the first stage.";
+    const prompt = `You are stage ${index + 1} of ${assignments.length} in a collaborative AgentTrust workflow.\n${stageRole}\n\nTask title: ${task.title}\nTask description: ${task.description}\nAcceptance criteria: ${task.acceptanceCriteria || "Produce a complete, relevant and verifiable result."}\n\nPrevious agent handoffs (authoritative input):\n${handoff}\n\nReturn a concrete deliverable for your role. Explicitly reference relevant previous decisions and identify assumptions. Do not ignore or replace the previous handoffs with generic content.`;
+    await prisma.taskAssignment.update({ where: { id: assignment.id }, data: { status: "IN_PROGRESS" } });
+    let execution;
+    try {
+      execution = await executeForWorkflow({ agentId: assignment.agentId, taskId, assignmentId: assignment.id, prompt, context: { stage: index + 1, totalStages: assignments.length, role: stageRole, capabilities: task.capabilities, previousHandoffs: previous, inputAgent: selectedAgent.name } });
+    } catch (error) {
+      await prisma.taskAssignment.update({ where: { id: assignment.id }, data: { status: "FAILED", output: { error: error instanceof Error ? error.message : String(error) } as never } });
+      throw error;
+    }
     outputs.push({ assignmentId: assignment.id, agentId: assignment.agentId, output: execution.output });
-    if (assignments[index + 1]) await prisma.agentMessage.create({ data: { taskId, senderAgentId: assignment.agentId, recipientAgentId: assignments[index + 1].agentId, content: JSON.stringify(execution.output), messageType: "WORKFLOW_HANDOFF" } });
+    await prisma.agentMessage.create({
+      data: {
+        taskId,
+        senderAgentId: assignment.agentId,
+        recipientAgentId: assignments[index + 1]?.agentId,
+        content: JSON.stringify(execution.output),
+        messageType: assignments[index + 1] ? "WORKFLOW_HANDOFF" : "WORKFLOW_RESULT",
+      },
+    });
   }
 
   const localEvaluation = (): WorkflowEvaluation => {
@@ -95,5 +133,6 @@ export async function autoRun(taskId: string, ownerId: string) {
     await tx.auditLog.create({ data: { actorId: ownerId, taskId, eventType: approved ? "WORKFLOW_VERIFIED" : "WORKFLOW_VERIFICATION_FAILED", metadata: { evaluation, outputChecks } as never } });
   });
   await Promise.all(selected.map(({ agent }) => recalculate(agent.id)));
+  notifyUser(ownerId, approved ? "Workflow completed" : "Workflow needs review", `${task.title} ${approved ? "completed successfully" : "requires review of its outputs"}.`, approved ? "success" : "warning", "/orchestration");
   return { taskId, status: approved ? "COMPLETED" : "RUNNING", selectedAgents: selected.map(({ agent, matched, reputationScore }) => ({ id: agent.id, name: agent.name, matchedCapabilities: matched, reputationScore })), evaluation, outputChecks, outputs };
 }
