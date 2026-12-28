@@ -5,6 +5,7 @@ import * as c from "./reputation.controller";
 const r = Router();
 r.use(requireAuth);
 r.get("/leaderboard", asyncHandler(c.leaderboard));
+r.get("/agents/:agentId/passport", asyncHandler(c.passport));
 r.get("/agents/:agentId", asyncHandler(c.profile));
 r.get("/agents/:agentId/score", asyncHandler(c.score));
 r.get("/agents/:agentId/history", asyncHandler(c.history));

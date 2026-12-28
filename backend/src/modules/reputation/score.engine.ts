@@ -1,16 +1,6 @@
-export function calculate(
-  completed: number,
-  quality: number,
-  reviews: number,
-  violations: number,
-) {
-  return Math.max(
-    0,
-    Math.min(
-      100,
-      Math.round(
-        completed * 5 + quality * 0.2 + reviews * 0.5 - violations * 10,
-      ),
-    ),
-  );
+export const INITIAL_TRUST_SCORE = 50;
+
+/** TrustScore = min(100, max(0, InitialScore + Rewards - Penalties)). */
+export function calculate(initialScore: number, rewards: number, penalties: number) {
+  return Math.min(100, Math.max(0, Math.round(initialScore + rewards - penalties)));
 }

@@ -8,6 +8,8 @@ export const score = async (r: Request, x: Response) =>
   sendResponse(x, await s.score(id(r)));
 export const history = async (r: Request, x: Response) =>
   sendResponse(x, await s.history(id(r)));
+export const passport = async (r: Request, x: Response) =>
+  sendResponse(x, await s.passport(id(r)));
 export const leaderboard = async (_r: Request, x: Response) =>
   sendResponse(x, await s.leaderboard());
 export const badges = async (r: Request, x: Response) =>
