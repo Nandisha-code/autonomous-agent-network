@@ -6,30 +6,33 @@ async function task(id: string, u: string) {
     throw new AppError("Task not found", 404, "NOT_FOUND");
   return t;
 }
-export const overview = async () => ({
-  agents: await prisma.agent.count(),
-  activeAgents: await prisma.agent.count({ where: { status: "ACTIVE" } }),
-  tasks: await prisma.task.count(),
-  runningTasks: await prisma.task.count({ where: { status: "RUNNING" } }),
-  executions: await prisma.agentExecution.count({
-    where: { status: "RUNNING" },
-  }),
-});
+export const overview = async () => {
+  const [agents, activeAgents, tasks, runningTasks, completedTasks, failedTasks, executions, successful, failed, messages, blockedAttacks, events] =
+    await Promise.all([
+      prisma.agent.count(),
+      prisma.agent.count({ where: { status: "ACTIVE" } }),
+      prisma.task.count(),
+      prisma.task.count({ where: { status: "RUNNING" } }),
+      prisma.task.count({ where: { status: "COMPLETED" } }),
+      prisma.agentExecution.count({ where: { status: "FAILED" } }),
+      prisma.agentExecution.count({ where: { status: "RUNNING" } }),
+      prisma.agentExecution.count({ where: { status: "COMPLETED" } }),
+      prisma.agentExecution.count({ where: { status: "FAILED" } }),
+      prisma.agentMessage.count(),
+      prisma.securityEvent.count(),
+      prisma.auditLog.count(),
+    ]);
+  return {
+    agents, activeAgents, tasks, runningTasks, completedTasks,
+    failedTasks, executions, successful, failed, messages,
+    blockedAttacks, events,
+  };
+};
 export const agents = () =>
   prisma.agent.findMany({
     include: { identity: true },
     orderBy: { updatedAt: "desc" },
   });
-export async function executions() {
-  const rows = await prisma.agentExecution.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
-  const agentIds = [...new Set(rows.map((row) => row.agentId))];
-  const taskIds = [...new Set(rows.map((row) => row.taskId).filter(Boolean))] as string[];
-  const [agents, tasks] = await Promise.all([
-    prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } }),
-    prisma.task.findMany({ where: { id: { in: taskIds } }, select: { id: true, title: true } }),
-  ]);
-  return rows.map((row) => ({ ...row, agentName: agents.find((agent) => agent.id === row.agentId)?.name, taskTitle: tasks.find((task) => task.id === row.taskId)?.title }));
-}
 export async function taskDetails(id: string, u: string) {
   await task(id, u);
   return {
