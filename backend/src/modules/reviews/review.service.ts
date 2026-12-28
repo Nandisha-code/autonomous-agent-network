@@ -1,5 +1,6 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
+import { recordReputationEvent, recalculate } from "../reputation/reputation.service";
 async function getReview(id: string, u: string) {
   const r = await prisma.review.findUnique({ where: { id } });
   if (!r || r.reviewerId !== u)
@@ -50,6 +51,10 @@ export async function create(
       status: "PUBLISHED",
     },
   });
+  // Review moves trust by (rating - 3): 5 stars +2, 1 star -2, once per
+  // review (idempotent on the review id), then the passport recalculates.
+  await recordReputationEvent(d.agentId, "USER_REVIEW", rating - 3, { taskId: d.taskId, rating }, created.id).catch(() => undefined);
+  await recalculate(d.agentId).catch(() => undefined);
   return enrich(created);
 }
 async function enrich(review: any) {
