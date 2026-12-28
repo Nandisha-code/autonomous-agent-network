@@ -7,7 +7,7 @@
     "dev": "nodemon --watch src --ext ts --exec tsx src/server.ts",
     "start": "node scripts/start.mjs",
     "build": "tsc",
-    "test": "tsx --test tests/core/engine.test.ts tests/core/cases/*.test.ts",
+    "test": "tsx --test tests/core/engine.test.ts tests/core/cases/*.test.ts tests/security/*.test.ts",
     "lint": "tsc --ignoreConfig --noEmit --skipLibCheck --strict false --module esnext --moduleResolution bundler --target es2022 src/core/engine.ts src/core/routes.ts tests/core/engine.test.ts",
     "seed": "tsx prisma/seed.ts",
     "db:generate": "prisma generate",

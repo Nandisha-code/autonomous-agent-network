@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import {Engine} from "../../src/core/engine";
+test("fake review blocked, reviewer penalized",async()=>{const e=new Engine();const t=e.createTask("demo-owner","VOXORA","features architecture roadmap");await e.run(t.id);const r=e.attack("fake-reviews");assert.equal(r.succeeded,false);assert.equal(r.reputationImpact,-20);assert.equal(e.reviews.length,0)});
