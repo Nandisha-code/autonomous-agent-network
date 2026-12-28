@@ -16,10 +16,15 @@ React + TypeScript + Tailwind/shadcn sidebar + react-toastify → Express routes
 When `DATABASE_URL` is set, PostgreSQL is **mandatory**: the server fails
 fast instead of falling back to the in-memory demo engine, so data is
 never silently lost on redeploy. `npm start` (scripts/start.mjs) runs
-`prisma generate`, a non-destructive `prisma db push` (no
-`--accept-data-loss`; existing rows are preserved, missing
-tables/indexes such as `Notification` are created), then the
-idempotent seed (upserts only). Set `SEED_ON_START=false` to skip the
+`prisma generate`, dedupes duplicate agent names by renaming
+(never deleting), applies the idempotent safe SQL in
+`prisma/migrations/20261228000000_notifications_agent_unique/`
+(`Notification` table + `Agent(ownerId, name)` unique index) and
+baselines it via `prisma migrate resolve --applied` +
+`prisma migrate deploy`, then a non-destructive `prisma db push`
+for any other missing tables. `--accept-data-loss` is never used:
+adding the unique index first via safe SQL is what stops Prisma
+demanding it. Then the idempotent seed (upserts only). Set `SEED_ON_START=false` to skip the
 seed. The equivalent migration SQL is in
 `prisma/migrations/20261228000000_notifications_agent_unique/`.
 Render: root directory `backend`, build `npm ci`, start `npm start`,
