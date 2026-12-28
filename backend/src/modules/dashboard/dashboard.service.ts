@@ -65,7 +65,7 @@ export async function tasks(ownerId: string) {
     ? await optionalQuery("dashboard assignment agents", () =>
         prisma.agent.findMany({
           where: { id: { in: agentIds } },
-          select: { id: true, name: true, capabilities: true },
+          select: { id: true, name: true, capabilities: true, ownerId: true },
         }), [])
     : [];
   const agentById = new Map(agentRows.map((a) => [a.id, a]));
@@ -75,7 +75,12 @@ export async function tasks(ownerId: string) {
       .map((a) => ({
         agentId: a.agentId,
         name: agentById.get(a.agentId)?.name || "Agent",
-        capability: agentById.get(a.agentId)?.capabilities[0] || "",
+        ownerId: agentById.get(a.agentId)?.ownerId,
+        isOwner: agentById.get(a.agentId)?.ownerId === ownerId,
+        capability:
+          /cover (.+?) for this task/.exec(a.instructions || "")?.[1] ||
+          agentById.get(a.agentId)?.capabilities[0] ||
+          "",
         status: a.status,
       }));
     const result = (task.result || {}) as any;
@@ -84,8 +89,17 @@ export async function tasks(ownerId: string) {
       (Array.isArray(result?.outputs)
         ? result.outputs.map((o: any) => o.output?.text || JSON.stringify(o.output)).join("\n")
         : undefined);
+    const needsReview =
+      task.status !== "COMPLETED" &&
+      task.status !== "CANCELLED" &&
+      Array.isArray(result?.outputs) &&
+      result.outputs.length > 0 &&
+      result?.evaluation?.approved === false;
     return {
       ...task,
+      needsReview,
+      verificationSummary: result?.evaluation?.summary,
+      verificationApproved: result?.evaluation?.approved,
       acceptanceCriteria: task.acceptanceCriteria ? [task.acceptanceCriteria] : [],
       team,
       progress: task.status === "COMPLETED" ? 100 : team.length ? Math.round((team.filter((m) => m.status === "COMPLETED").length / team.length) * 100) : 0,
