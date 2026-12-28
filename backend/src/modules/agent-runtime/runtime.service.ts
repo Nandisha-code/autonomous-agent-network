@@ -50,7 +50,7 @@ async function runAgent(data: { userId?: string; requireOwnership: boolean; agen
     if (llmConfigured()) {
       try {
         text = await chat([
-          { role: "system", content: `You are the ${a.name} agent. Your registered agent type is ${a.agentType}. You may only perform work related to these capabilities: ${a.capabilities.join(", ")}. Return a complete, concrete result for your assigned subtask.` },
+          { role: "system", content: `You are the ${a.name} agent in a sequential multi-agent workflow. Your registered agent type is ${a.agentType}. You may only perform work related to these capabilities: ${a.capabilities.join(", ")}. This is stage ${(data.context as any)?.stage || "unknown"} of ${(data.context as any)?.totalStages || "unknown"}. Previous handoffs are authoritative context. Use them explicitly, preserve useful requirements and decisions, and produce a complete concrete result for your assigned subtask. Never answer with a generic template when previous handoffs contain task-specific information.` },
           { role: "user", content: JSON.stringify({ prompt: data.prompt, context: data.context }) },
         ]);
       } catch (llmError) {
