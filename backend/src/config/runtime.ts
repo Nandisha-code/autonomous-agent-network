@@ -3,10 +3,10 @@ import { Pool } from "pg";
 /**
  * Runtime mode selection.
  *
- * StarTrust_MODE=demo      -> always the seeded in-memory engine.
- * StarTrust_MODE=database  -> always PostgreSQL/Prisma; fail fast with a
+ * AGENTTRUST_MODE=demo      -> always the seeded in-memory engine.
+ * AGENTTRUST_MODE=database  -> always PostgreSQL/Prisma; fail fast with a
  *                              clear message if the schema is not migrated.
- * StarTrust_MODE=auto      -> (default) PostgreSQL when DATABASE_URL is set
+ * AGENTTRUST_MODE=auto      -> (default) PostgreSQL when DATABASE_URL is set
  *                              AND every table from prisma/schema.prisma
  *                              exists; otherwise the seeded demo engine, so a
  *                              fresh clone / unmigrated database still runs
@@ -43,11 +43,12 @@ export const REQUIRED_TABLES = [
   "Agent",
   "AgentIdentity",
   "IdentityChallenge",
+  "Notification",
 ] as const;
 
 export const MIGRATE_HINT =
   "Run `npm run db:setup` in backend/ (prisma generate + migrate deploy/dev + seed), " +
-  "or set StarTrust_MODE=demo to use the seeded in-memory engine.";
+  "or set AGENTTRUST_MODE=demo to use the seeded in-memory engine.";
 
 export async function probeDatabase(
   connectionString: string,
@@ -77,16 +78,31 @@ export async function probeDatabase(
   }
 }
 
+export const isProduction = () =>
+  process.env.NODE_ENV === "production" || process.env.RENDER === "true";
+
 export async function decideRuntime(): Promise<RuntimeDecision> {
-  const requested = (process.env.StarTrust_MODE || "auto").toLowerCase();
-  if (requested === "demo") {
-    return { mode: "demo", reason: "StarTrust_MODE=demo", missingTables: [] };
-  }
+  const requested = (process.env.AGENTTRUST_MODE || "auto").toLowerCase();
   const url = process.env.DATABASE_URL;
+  if (requested === "demo") {
+    if (isProduction() && url) {
+      throw new Error(
+        "AGENTTRUST_MODE=demo is not allowed in production with DATABASE_URL set: " +
+          "the in-memory engine loses all data on redeploy. Use AGENTTRUST_MODE=database.",
+      );
+    }
+    return { mode: "demo", reason: "AGENTTRUST_MODE=demo", missingTables: [] };
+  }
   if (!url) {
+    if (isProduction()) {
+      throw new Error(
+        "DATABASE_URL is not set in production. Set it to your PostgreSQL " +
+          "connection string; the demo engine loses all data on redeploy.",
+      );
+    }
     if (requested === "database") {
       throw new Error(
-        `StarTrust_MODE=database but DATABASE_URL is not set. ${MIGRATE_HINT}`,
+        `AGENTTRUST_MODE=database but DATABASE_URL is not set. ${MIGRATE_HINT}`,
       );
     }
     return {
@@ -102,14 +118,9 @@ export async function decideRuntime(): Promise<RuntimeDecision> {
   const detail = probe.error
     ? `database unreachable (${probe.error})`
     : `missing tables: ${probe.missingTables.join(", ")}`;
-  if (requested === "database") {
-    throw new Error(
-      `StarTrust_MODE=database but the database is not ready: ${detail}. ${MIGRATE_HINT}`,
-    );
-  }
-  return {
-    mode: "demo",
-    reason: `database not ready (${detail}); falling back to seeded demo engine. ${MIGRATE_HINT}`,
-    missingTables: probe.missingTables,
-  };
+  // DATABASE_URL is set: PostgreSQL is mandatory. Never silently fall
+  // back to the in-memory engine, or every redeploy loses all data.
+  throw new Error(
+    `DATABASE_URL is set but the database is not ready: ${detail}. ${MIGRATE_HINT}`,
+  );
 }
