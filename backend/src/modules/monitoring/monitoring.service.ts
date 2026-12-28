@@ -20,6 +20,16 @@ export const agents = () =>
     include: { identity: true },
     orderBy: { updatedAt: "desc" },
   });
+export async function executions() {
+  const rows = await prisma.agentExecution.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
+  const agentIds = [...new Set(rows.map((row) => row.agentId))];
+  const taskIds = [...new Set(rows.map((row) => row.taskId).filter(Boolean))] as string[];
+  const [agents, tasks] = await Promise.all([
+    prisma.agent.findMany({ where: { id: { in: agentIds } }, select: { id: true, name: true } }),
+    prisma.task.findMany({ where: { id: { in: taskIds } }, select: { id: true, title: true } }),
+  ]);
+  return rows.map((row) => ({ ...row, agentName: agents.find((agent) => agent.id === row.agentId)?.name, taskTitle: tasks.find((task) => task.id === row.taskId)?.title }));
+}
 export async function taskDetails(id: string, u: string) {
   await task(id, u);
   return {

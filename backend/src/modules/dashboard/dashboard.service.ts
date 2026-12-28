@@ -76,7 +76,7 @@ export async function tasks(ownerId: string) {
       deliverable: summary ? { summary } : undefined,
       messages: messages
         .filter((m) => m.taskId === task.id)
-        .map((m) => ({ id: m.id, agentId: m.senderAgentId, agentName: assignments.find((a) => a.agentId === m.senderAgentId)?.agent.name || "Agent", content: m.content, createdAt: m.createdAt })),
+        .map((m) => ({ id: m.id, agentId: m.senderAgentId, agentName: assignments.find((a) => a.agentId === m.senderAgentId)?.agent.name || "Agent", content: m.content, messageType: m.messageType, createdAt: m.createdAt })),
     };
   });
 }

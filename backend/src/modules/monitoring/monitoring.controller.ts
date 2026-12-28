@@ -7,6 +7,8 @@ export const overview = async (_r: Request, x: Response) =>
   sendResponse(x, await s.overview());
 export const agents = async (_r: Request, x: Response) =>
   sendResponse(x, await s.agents());
+export const executions = async (_r: Request, x: Response) =>
+  sendResponse(x, await s.executions());
 export const task = async (r: Request, x: Response) =>
   sendResponse(x, await s.taskDetails(t(r), r.user!.id));
 export const activity = async (r: Request, x: Response) =>
