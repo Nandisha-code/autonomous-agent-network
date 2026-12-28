@@ -97,7 +97,10 @@ class NotificationStore {
         take: 100,
       });
       const notifications = rows.map(present);
-      return { notifications, unreadCount: notifications.filter((n) => !n.read).length };
+      // Badge count is the true unread total, not the unread subset of
+      // the latest-100 page (that undercounted and mismatched the list).
+      const unreadCount = await prisma.notification.count({ where: { userId, read: false } });
+      return { notifications, unreadCount };
     }
     const notifications = this.items.filter((n) => n.userId === userId);
     return { notifications, unreadCount: notifications.filter((n) => !n.read).length };
