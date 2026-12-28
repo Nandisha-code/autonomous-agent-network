@@ -17,13 +17,13 @@ function listen(server: ReturnType<typeof createServer>, label: string) {
     }
     throw error;
   });
-  server.listen(PORT, () => console.log(`AgentTrust API (${label}) on ${PORT}`));
+  server.listen(PORT, () => console.log(`StarTrust API (${label}) on ${PORT}`));
 }
 
 async function start() {
   const decision = await decideRuntime();
-  process.env.AGENTTRUST_RUNTIME_MODE = decision.mode;
-  process.env.AGENTTRUST_RUNTIME_REASON = decision.reason;
+  process.env.StarTrust_RUNTIME_MODE = decision.mode;
+  process.env.StarTrust_RUNTIME_REASON = decision.reason;
   console.log(`[runtime] mode=${decision.mode} — ${decision.reason}`);
 
   if (decision.mode === "database") {
@@ -40,15 +40,15 @@ async function start() {
       listen(server, "PostgreSQL");
       return;
     } catch (error) {
-      if ((process.env.AGENTTRUST_MODE || "auto").toLowerCase() === "database") {
+      if ((process.env.StarTrust_MODE || "auto").toLowerCase() === "database") {
         throw error;
       }
       console.warn(
         `[runtime] PostgreSQL app failed to start (${error instanceof Error ? error.message : error}); ` +
           `falling back to seeded demo engine. Run \`npm run db:setup\` in backend/ to fix database mode.`,
       );
-      process.env.AGENTTRUST_RUNTIME_MODE = "demo";
-      process.env.AGENTTRUST_RUNTIME_REASON =
+      process.env.StarTrust_RUNTIME_MODE = "demo";
+      process.env.StarTrust_RUNTIME_REASON =
         "PostgreSQL app failed to start; demo fallback";
     }
   }

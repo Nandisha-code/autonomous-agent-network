@@ -18,7 +18,7 @@ const ago = (value: string) => {
   return m < 1 ? "just now" : m < 60 ? `${m}m ago` : m < 1440 ? `${Math.floor(m / 60)}h ago` : `${Math.floor(m / 1440)}d ago`;
 };
 
-export function TaskList({ tasks, onRun, onDelete, emptyText = "No tasks yet. Run VOXORA demo or create a task." }: { tasks: any[]; onRun: (task: any) => void; onDelete: (task: any) => void; emptyText?: string }) {
+export function TaskList({ tasks, onRun, onDelete, emptyText = "No tasks yet. Create a task to get started." }: { tasks: any[]; onRun: (task: any) => void; onDelete: (task: any) => void; emptyText?: string }) {
   return <MotionConfig reducedMotion="user"><div className="space-y-3">
     <AnimatePresence mode="popLayout">{tasks.map((task: any, i: number) => {
       const team = arr(task.team);

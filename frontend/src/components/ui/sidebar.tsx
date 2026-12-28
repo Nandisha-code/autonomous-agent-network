@@ -1,5 +1,5 @@
 import { motion } from "motion/react";
-import { LogOut, ShieldCheck, X } from "lucide-react";
+import { LogOut, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Logo } from "@/components/layout/AppHeader";
 import {
@@ -44,10 +44,8 @@ export function Sidebar({ items, active, collapsed, mobileOpen, onSelect, onClos
           mobileOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0")}>
         <div className={cn("flex items-center px-1 py-2", collapsed ? "justify-center" : "justify-between")}>
           {collapsed
-            ? withTooltip("AgentTrust",
-                <span className="grid h-10 w-10 cursor-default place-items-center rounded-xl bg-primary text-primary-foreground" aria-label="AgentTrust">
-                  <ShieldCheck size={22} />
-                </span>)
+            ? withTooltip("StarTrust",
+                <img src="/logo.png" className="h-10 w-10 cursor-default rounded-xl object-contain" alt="StarTrust" />)
             : <Logo />}
           <button className="rounded-full p-2 hover:bg-sidebar-accent md:hidden" onClick={onCloseMobile} aria-label="Close"><X size={18} /></button>
         </div>

@@ -36,7 +36,7 @@ export function NotificationBell({ onNavigate }: { onNavigate: (href: string) =>
 
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
-    const socket: Socket = io({ auth: { token: localStorage.getItem("agenttrust_token") }, transports: ["websocket", "polling"] });
+    const socket: Socket = io({ auth: { token: localStorage.getItem("StarTrust_token") }, transports: ["websocket", "polling"] });
     socket.on("connect", () => setLive(true));
     socket.on("disconnect", () => setLive(false));
     socket.on("notification:new", (n: AppNotification) => {
@@ -75,7 +75,6 @@ export function NotificationBell({ onNavigate }: { onNavigate: (href: string) =>
       <Button variant="ghost" size="sm" className="relative h-10 w-10 rounded-full" aria-label="Notifications" onClick={() => setOpen(!open)}>
         <Bell size={20} />
         {unread > 0 && <span className="absolute right-0 top-0 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-accent-foreground">{unread}</span>}
-        <span className={cn("absolute bottom-1 right-1 h-2 w-2 rounded-full", live ? "bg-success" : "bg-muted-foreground")} title={live ? "Live" : "Reconnecting"} />
       </Button>
       <AnimatePresence>
         {open && (

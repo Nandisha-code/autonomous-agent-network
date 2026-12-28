@@ -15,7 +15,7 @@ const DEMO_AGENTS = [
 ];
 
 async function main() {
-  const email = process.env.SEED_USER_EMAIL || "demo@agenttrust.local";
+  const email = process.env.SEED_USER_EMAIL || "demo@StarTrust.local";
   const password = process.env.SEED_USER_PASSWORD || "demo1234";
   const owner = await prisma.user.upsert({
     where: { email },

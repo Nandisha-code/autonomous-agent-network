@@ -3,10 +3,10 @@ import { Pool } from "pg";
 /**
  * Runtime mode selection.
  *
- * AGENTTRUST_MODE=demo      -> always the seeded in-memory engine.
- * AGENTTRUST_MODE=database  -> always PostgreSQL/Prisma; fail fast with a
+ * StarTrust_MODE=demo      -> always the seeded in-memory engine.
+ * StarTrust_MODE=database  -> always PostgreSQL/Prisma; fail fast with a
  *                              clear message if the schema is not migrated.
- * AGENTTRUST_MODE=auto      -> (default) PostgreSQL when DATABASE_URL is set
+ * StarTrust_MODE=auto      -> (default) PostgreSQL when DATABASE_URL is set
  *                              AND every table from prisma/schema.prisma
  *                              exists; otherwise the seeded demo engine, so a
  *                              fresh clone / unmigrated database still runs
@@ -47,7 +47,7 @@ export const REQUIRED_TABLES = [
 
 export const MIGRATE_HINT =
   "Run `npm run db:setup` in backend/ (prisma generate + migrate deploy/dev + seed), " +
-  "or set AGENTTRUST_MODE=demo to use the seeded in-memory engine.";
+  "or set StarTrust_MODE=demo to use the seeded in-memory engine.";
 
 export async function probeDatabase(
   connectionString: string,
@@ -78,15 +78,15 @@ export async function probeDatabase(
 }
 
 export async function decideRuntime(): Promise<RuntimeDecision> {
-  const requested = (process.env.AGENTTRUST_MODE || "auto").toLowerCase();
+  const requested = (process.env.StarTrust_MODE || "auto").toLowerCase();
   if (requested === "demo") {
-    return { mode: "demo", reason: "AGENTTRUST_MODE=demo", missingTables: [] };
+    return { mode: "demo", reason: "StarTrust_MODE=demo", missingTables: [] };
   }
   const url = process.env.DATABASE_URL;
   if (!url) {
     if (requested === "database") {
       throw new Error(
-        `AGENTTRUST_MODE=database but DATABASE_URL is not set. ${MIGRATE_HINT}`,
+        `StarTrust_MODE=database but DATABASE_URL is not set. ${MIGRATE_HINT}`,
       );
     }
     return {
@@ -104,7 +104,7 @@ export async function decideRuntime(): Promise<RuntimeDecision> {
     : `missing tables: ${probe.missingTables.join(", ")}`;
   if (requested === "database") {
     throw new Error(
-      `AGENTTRUST_MODE=database but the database is not ready: ${detail}. ${MIGRATE_HINT}`,
+      `StarTrust_MODE=database but the database is not ready: ${detail}. ${MIGRATE_HINT}`,
     );
   }
   return {

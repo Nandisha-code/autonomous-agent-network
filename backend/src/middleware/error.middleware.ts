@@ -9,7 +9,7 @@ function fromPrisma(error: unknown): AppError | null {
     const table = e.meta?.table || "a required table";
     return new AppError(
       `Database table ${table} is missing — the schema has not been migrated. ` +
-        "Run `npm run db:setup` in backend/, or restart with AGENTTRUST_MODE=demo.",
+        "Run `npm run db:setup` in backend/, or restart with StarTrust_MODE=demo.",
       503,
       "DATABASE_NOT_MIGRATED",
     );

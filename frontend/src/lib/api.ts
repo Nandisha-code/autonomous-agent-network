@@ -1,9 +1,21 @@
 import axios from "axios";
 import { toast } from "react-toastify";
 
-const client = axios.create({ baseURL: import.meta.env.VITE_API_URL || "/api/v1" });
+const configuredApiUrl = String(import.meta.env.VITE_API_URL || "").replace(/\/$/, "");
+const defaultApiUrl = import.meta.env.PROD
+  ? "https://startrust.onrender.com/api/v1"
+  : "/api/v1";
+const selectedApiUrl = import.meta.env.PROD && configuredApiUrl.startsWith("/")
+  ? defaultApiUrl
+  : configuredApiUrl || defaultApiUrl;
+const apiBaseUrl = selectedApiUrl
+  ? selectedApiUrl.endsWith("/api/v1")
+    ? selectedApiUrl
+    : `${selectedApiUrl}/api/v1`
+  : defaultApiUrl;
+const client = axios.create({ baseURL: apiBaseUrl });
 client.interceptors.request.use((c) => {
-  const t = localStorage.getItem("agenttrust_token");
+  const t = localStorage.getItem("StarTrust_token");
   if (t) c.headers.Authorization = `Bearer ${t}`;
   return c;
 });

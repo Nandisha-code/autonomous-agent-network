@@ -19,19 +19,19 @@ test("validation error message names the failing field", () => {
 });
 
 test("runtime: demo mode and missing DATABASE_URL never select database", async () => {
-  const prevMode = process.env.AGENTTRUST_MODE;
+  const prevMode = process.env.StarTrust_MODE;
   const prevUrl = process.env.DATABASE_URL;
   try {
-    process.env.AGENTTRUST_MODE = "demo";
+    process.env.StarTrust_MODE = "demo";
     process.env.DATABASE_URL = "postgresql://u:p@localhost:5432/db";
     assert.equal((await decideRuntime()).mode, "demo");
-    process.env.AGENTTRUST_MODE = "auto";
+    process.env.StarTrust_MODE = "auto";
     delete process.env.DATABASE_URL;
     assert.equal((await decideRuntime()).mode, "demo");
-    process.env.AGENTTRUST_MODE = "database";
+    process.env.StarTrust_MODE = "database";
     await assert.rejects(() => decideRuntime(), /DATABASE_URL is not set/);
   } finally {
-    if (prevMode === undefined) delete process.env.AGENTTRUST_MODE; else process.env.AGENTTRUST_MODE = prevMode;
+    if (prevMode === undefined) delete process.env.StarTrust_MODE; else process.env.StarTrust_MODE = prevMode;
     if (prevUrl === undefined) delete process.env.DATABASE_URL; else process.env.DATABASE_URL = prevUrl;
   }
 });

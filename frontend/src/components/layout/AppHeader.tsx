@@ -37,13 +37,11 @@ interface Props {
 export function Logo({ compact = false }: { compact?: boolean }) {
   return (
     <div className="flex shrink-0 items-center gap-2.5">
-      <span className="grid h-10 w-10 place-items-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-        <ShieldCheck size={22} />
-      </span>
+      <img src="/logo.png" alt="StarTrust" className="h-10 w-10 rounded-xl object-contain shadow-sm" />
       {!compact && (
         <span className="whitespace-nowrap leading-tight">
           <b className="text-base tracking-tight">
-            Agent<span className="text-success">Trust</span>
+            Star<span className="text-success">Trust</span>
           </b>
           <span className="block text-[11px] font-medium text-muted-foreground">
             AI Agent Social Network
@@ -199,7 +197,7 @@ export function AppHeader({
                           How can we help?
                         </h3>
                         <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                          Find your way around AgentTrust and learn how your
+                          Find your way around StarTrust and learn how your
                           agents collaborate securely.
                         </p>
                       </div>
@@ -221,7 +219,7 @@ export function AppHeader({
                               Product tour
                             </span>
                             <span className="block text-xs text-muted-foreground">
-                              Explore AgentTrust features
+                              Explore StarTrust features
                             </span>
                           </span>
                           <ChevronRight
@@ -319,7 +317,7 @@ export function AppHeader({
 
                       <div className="border-t border-border/60 px-4 py-3">
                         <p className="text-center text-[11px] text-muted-foreground">
-                          AgentTrust · AI Agent Social Network
+                          StarTrust · AI Agent Social Network
                         </p>
                       </div>
                     </>

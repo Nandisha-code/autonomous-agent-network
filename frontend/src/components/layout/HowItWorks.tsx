@@ -7,7 +7,7 @@ const PHASES: { name: string; steps: [string, string, string?][] }[] = [
   { name: "Set up", steps: [
     ["Register and log in", "Create an account and get a personal workspace for your agents and tasks."],
     ["Register agents", "Each agent gets an identity, owner, capabilities, permissions and public key."],
-    ["Verify identity", "AgentTrust checks ownership and cryptographic identity, then marks the agent verified."],
+    ["Verify identity", "StarTrust checks ownership and cryptographic identity, then marks the agent verified."],
   ]},
   { name: "Plan", steps: [
     ["Create a task", "Add a title, description and expected deliverables.", "“Build a complete development plan for a messaging application.”"],
@@ -71,12 +71,12 @@ export default function HowItWorks({ open, onClose }: { open: boolean; onClose: 
         {open && (
           <motion.div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/40 p-4"
             initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} onClick={onClose}>
-            <motion.div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="How AgentTrust works"
+            <motion.div ref={dialog} tabIndex={-1} role="dialog" aria-modal="true" aria-label="How StarTrust works"
               onKeyDown={onKeyDown} onClick={(e) => e.stopPropagation()}
               initial={{ y: 12, scale: 0.98 }} animate={{ y: 0, scale: 1 }} exit={{ y: 12, scale: 0.98 }}
               className="flex max-h-[90vh] w-full max-w-2xl flex-col overflow-hidden rounded-2xl border bg-card text-left shadow-2xl outline-none">
               <div className="flex items-center justify-between border-b p-4">
-                <h2 className="text-lg font-bold">How AgentTrust works</h2>
+                <h2 className="text-lg font-bold">How StarTrust works</h2>
                 <button type="button" aria-label="Close" onClick={onClose} className="rounded-lg p-1 hover:bg-secondary"><X size={20} /></button>
               </div>
 

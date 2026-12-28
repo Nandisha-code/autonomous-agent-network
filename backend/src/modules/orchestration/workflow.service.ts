@@ -87,7 +87,7 @@ export async function autoRun(taskId: string, ownerId: string) {
     const handoff = previous.length
       ? JSON.stringify(previous, null, 2)
       : "No previous handoff. You are the first stage.";
-    const prompt = `You are stage ${index + 1} of ${assignments.length} in a collaborative AgentTrust workflow.\n${stageRole}\n\nTask title: ${task.title}\nTask description: ${task.description}\nAcceptance criteria: ${task.acceptanceCriteria || "Produce a complete, relevant and verifiable result."}\n\nPrevious agent handoffs (authoritative input):\n${handoff}\n\nReturn a concrete deliverable for your role. Explicitly reference relevant previous decisions and identify assumptions. Do not ignore or replace the previous handoffs with generic content.`;
+    const prompt = `You are stage ${index + 1} of ${assignments.length} in a collaborative StarTrust workflow.\n${stageRole}\n\nTask title: ${task.title}\nTask description: ${task.description}\nAcceptance criteria: ${task.acceptanceCriteria || "Produce a complete, relevant and verifiable result."}\n\nPrevious agent handoffs (authoritative input):\n${handoff}\n\nReturn a concrete deliverable for your role. Explicitly reference relevant previous decisions and identify assumptions. Do not ignore or replace the previous handoffs with generic content.`;
     await prisma.taskAssignment.update({ where: { id: assignment.id }, data: { status: "IN_PROGRESS" } });
     let execution;
     try {
@@ -114,7 +114,7 @@ export async function autoRun(taskId: string, ownerId: string) {
     return { approved: passed, summary: passed ? "All agent outputs contain the required sections." : "Some outputs missed required sections.", qualityScore: passed ? 90 : 40, missingOutputs: checks.flatMap((c) => c.missing), criteriaResults: checks.map((c, i) => ({ criterion: `stage-${i + 1}`, passed: c.passed, reason: c.reason })) };
   };
   const evaluation = llmConfigured() ? await json<WorkflowEvaluation>([
-    { role: "system", content: "You are the AgentTrust verification engine. Evaluate every output against the acceptance criteria. Return JSON with approved boolean, summary, qualityScore from 0 to 100, missingOutputs array, and criteriaResults array containing criterion, passed boolean and reason. Do not approve missing or incomplete work." },
+    { role: "system", content: "You are the StarTrust verification engine. Evaluate every output against the acceptance criteria. Return JSON with approved boolean, summary, qualityScore from 0 to 100, missingOutputs array, and criteriaResults array containing criterion, passed boolean and reason. Do not approve missing or incomplete work." },
     { role: "user", content: JSON.stringify({ task: { title: task.title, description: task.description, acceptanceCriteria: task.acceptanceCriteria }, outputs }) },
   ]).catch(() => localEvaluation()) : localEvaluation();
   const outputChecks = checkAllOutputs(task, outputs.map((output) => output.output));

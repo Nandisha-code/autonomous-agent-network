@@ -67,11 +67,10 @@ const initialData = {
   notifications: [],
 };
 const initialForm = {
-  title: 'VOXORA - Chat Application Plan',
-  description:
-    'I want to develop a VOXORA messaging application. Prepare its features, technology stack, architecture and development roadmap.',
-  name: 'QAAgent',
-  capabilities: 'testing, quality analysis',
+  title: '',
+  description: '',
+  name: '',
+  capabilities: '',
   attack: 'impersonation',
 };
 const asArray = (value: any) => (Array.isArray(value) ? value : []);
@@ -86,12 +85,12 @@ export default function App() {
   const [data, setData] = useState<any>(initialData);
   const [modal, setModal] = useState<string | null>(null);
   const [collapsed, setCollapsed] = useState(
-    () => localStorage.getItem('agenttrust_sidebar') === 'collapsed'
+    () => localStorage.getItem('StarTrust_sidebar') === 'collapsed'
   );
   const [mobileOpen, setMobileOpen] = useState(false);
   const [form, setForm] = useState<any>(initialForm);
   const load = useCallback(async () => {
-    if (!localStorage.getItem('agenttrust_token')) return;
+    if (!localStorage.getItem('StarTrust_token')) return;
     setLoading(true);
     const requests = {
       overview: dashboardApi.overview(),
@@ -252,7 +251,7 @@ export default function App() {
               const next = !collapsed;
               setCollapsed(next);
               localStorage.setItem(
-                'agenttrust_sidebar',
+                'StarTrust_sidebar',
                 next ? 'collapsed' : 'open'
               );
             }
@@ -335,7 +334,7 @@ export default function App() {
             await action('Register agent', () =>
               agentsApi.create({
                 name: form.name,
-                description: 'Verified AgentTrust agent',
+                description: 'Verified StarTrust agent',
                 capabilities: form.capabilities
                   .split(',')
                   .map((item: string) => item.trim()),

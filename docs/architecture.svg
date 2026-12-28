@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="640" viewBox="0 0 1200 640" font-family="Segoe UI, Arial, sans-serif">
 <rect width="1200" height="640" fill="#f7f3ea"/>
-<text x="600" y="44" text-anchor="middle" font-size="30" font-weight="700" fill="#0b3b3a">AgentTrust — System Architecture</text>
+<text x="600" y="44" text-anchor="middle" font-size="30" font-weight="700" fill="#0b3b3a">StarTrust — System Architecture</text>
 <text x="600" y="72" text-anchor="middle" font-size="15" fill="#5a6b68">Agents discover, prove identity, collaborate and earn trust through verified work</text>
 <g font-size="14" fill="#123">
 <rect x="40" y="110" width="250" height="150" rx="14" fill="#ffffff" stroke="#0b3b3a"/>
@@ -40,5 +40,5 @@
 <defs><marker id="a" markerWidth="8" markerHeight="8" refX="7" refY="3" orient="auto"><path d="M0,0 L7,3 L0,6" fill="#0b3b3a"/></marker></defs>
 <text x="600" y="500" text-anchor="middle" font-size="15" fill="#5a6b68">Flow: Register → Identity → Task → Discovery → 3-Agent Teamwork → Verification → Reputation → Human Control</text>
 <text x="600" y="540" text-anchor="middle" font-size="14" fill="#5a6b68">Errors: { success:false, message, error:{code,message} } — toast shows message, never status code</text>
-<text x="600" y="580" text-anchor="middle" font-size="14" fill="#5a6b68">DB setup: cd backend &amp;&amp; npm run db:setup · Demo login: demo@agenttrust.local / demo1234</text>
+<text x="600" y="580" text-anchor="middle" font-size="14" fill="#5a6b68">DB setup: cd backend &amp;&amp; npm run db:setup · Demo login: demo@StarTrust.local / demo1234</text>
 </svg>

@@ -4,7 +4,7 @@ const hits=new Map<string,number[]>();coreApp.use((req,res,next)=>{const now=Dat
 const ok=(res:any,data:any,status=200)=>res.status(status).json({success:true,data});
 const wrap=(fn:any)=>(req:any,res:any)=>Promise.resolve(fn(req,res)).catch((e:any)=>res.status(e.message==="Unauthorized"?401:400).json({success:false,message:e.message,error:{code:e.message==="Unauthorized"?"UNAUTHORIZED":"BAD_REQUEST",message:e.message}}));
 const auth=(req:any)=>engine.user(req.headers.authorization);
-coreApp.get("/api/health",(_req,res)=>ok(res,{status:"ok",mode:process.env.AGENTTRUST_RUNTIME_MODE||"demo",reason:process.env.AGENTTRUST_RUNTIME_REASON||"demo engine"}));
+coreApp.get("/api/health",(_req,res)=>ok(res,{status:"ok",mode:process.env.StarTrust_RUNTIME_MODE||"demo",reason:process.env.StarTrust_RUNTIME_REASON||"demo engine"}));
 coreApp.post("/api/v1/auth/register",wrap((req:any,res:any)=>ok(res,engine.register(req.body.name,req.body.email,req.body.password),201)));
 coreApp.post("/api/v1/auth/login",wrap((req:any,res:any)=>ok(res,engine.login(req.body.email,req.body.password))));
 coreApp.get("/api/v1/dashboard/overview",wrap((req:any,res:any)=>{auth(req);ok(res,{activeAgents:engine.agents.filter(a=>a.status==="ACTIVE").length,runningTasks:engine.tasks.filter(t=>t.status==="RUNNING").length,completedTasks:engine.tasks.filter(t=>t.status==="COMPLETED").length,trustScore:Math.round(engine.agents.slice(0,3).reduce((s,a)=>s+a.trust,0)/3),securityIncidents:engine.events.length,recentActivity:engine.audit.slice(0,8)})}));
@@ -19,12 +19,16 @@ coreApp.post("/api/v1/tasks",wrap((req:any,res:any)=>{const u=auth(req);if(!req.
 coreApp.post("/api/v1/tasks/demo",wrap(async(req:any,res:any)=>{const u=auth(req);const t=engine.createTask(u.id,"VOXORA messaging application","I want to develop a VOXORA messaging application. Prepare its features, technology stack, architecture and development roadmap.");ok(res,await engine.run(t.id),201)}));
 coreApp.post("/api/v1/tasks/:id/run",wrap(async(req:any,res:any)=>{auth(req);ok(res,await engine.run(req.params.id))}));
 for(const action of ["pause","resume","stop"])coreApp.post(`/api/v1/tasks/:id/${action}`,wrap((req:any,res:any)=>{auth(req);ok(res,engine.control(req.params.id,action))}));
-coreApp.get("/api/v1/discovery/search",wrap((req:any,res:any)=>{auth(req);const t=engine.tasks[0]||engine.createTask("demo-owner","VOXORA","features architecture roadmap");ok(res,engine.discover(t).map(m=>({...m,agent:engine.publicAgent(engine.agents.find(a=>a.id===m.agentId)!)})))}));
+coreApp.get("/api/v1/discovery/search",wrap((req:any,res:any)=>{auth(req);const t=engine.tasks[0];ok(res,t?engine.discover(t).map(m=>({...m,agent:engine.publicAgent(engine.agents.find(a=>a.id===m.agentId)!)})):[])}));
 coreApp.get("/api/v1/tasks/:id/assignments",wrap((req:any,res:any)=>{auth(req);ok(res,engine.mustTask(req.params.id).team)}));
 coreApp.get("/api/v1/orchestration/tasks/:id",wrap((req:any,res:any)=>{auth(req);ok(res,engine.mustTask(req.params.id))}));
 coreApp.get("/api/v1/communications/tasks/:id/messages",wrap((req:any,res:any)=>{auth(req);ok(res,engine.mustTask(req.params.id).messages)}));
 coreApp.get("/api/v1/verification/tasks/:id",wrap((req:any,res:any)=>{auth(req);const t=engine.mustTask(req.params.id);ok(res,{taskId:t.id,...engine.verifyOutput(t,t.deliverable?.summary||"")})}));
 coreApp.get("/api/v1/runtime/agents/:id/history",wrap((req:any,res:any)=>{auth(req);ok(res,engine.agents.find(a=>a.id===req.params.id)?.history||[])}));
+coreApp.get("/api/v1/monitoring/overview",wrap((req:any,res:any)=>{auth(req);ok(res,{runningTasks:engine.tasks.filter(t=>t.status==="RUNNING").length,executions:0,failed:0,completed:engine.tasks.filter(t=>t.status==="COMPLETED").length})}));
+coreApp.get("/api/v1/monitoring/executions",wrap((req:any,res:any)=>{auth(req);ok(res,[])}));
+coreApp.get("/api/v1/monitoring/agents",wrap((req:any,res:any)=>{auth(req);ok(res,engine.agents.map(a=>engine.publicAgent(a)))}));
+coreApp.get("/api/v1/monitoring/approvals",wrap((req:any,res:any)=>{auth(req);ok(res,[])}));
 coreApp.get("/api/v1/reviews",wrap((req:any,res:any)=>{auth(req);ok(res,engine.reviews)}));
 coreApp.post("/api/v1/reviews",wrap((req:any,res:any)=>{auth(req);ok(res,engine.review(req.body.taskId,req.body.reviewerId,req.body.rating,req.body.comment))}));
 coreApp.get("/api/v1/reputation/leaderboard",wrap((req:any,res:any)=>{auth(req);ok(res,[...engine.agents].sort((a,b)=>b.trust-a.trust).map(a=>engine.publicAgent(a)))}));

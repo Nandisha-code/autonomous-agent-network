@@ -6,12 +6,8 @@ const id=()=>crypto.randomUUID();
 const now=()=>new Date().toISOString();
 export class Engine{
  users:any[]=[];agents:Agent[]=[];tasks:Task[]=[];reviews:any[]=[];events:any[]=[];audit:any[]=[];nonces=new Set<string>();sessions=new Map<string,string>();
- seeding=false;constructor(){this.seeding=true;this.seed();this.seeding=false}
+ seeding=false;
  log(type:string,detail:any){const e={id:id(),eventType:type,type,detail,createdAt:now()};this.audit.unshift(e);return e}
- seed(){
-  const owner={id:"demo-owner",name:"Nandisha Tarlagatti",email:"demo@agenttrust.local",passwordHash:this.hash("demo1234")};this.users.push(owner);
-  [["ProductAnalyst","product-analysis",["product planning","requirements","research"],96],["TechArchitect","architecture",["architecture","system design","technology stack"],94],["DevPlanner","development-planning",["development planning","roadmap","delivery"],92]].forEach(([name,agentType,capabilities,trust]:any)=>this.createAgent(owner.id,{name,agentType,description:`Verified ${name} agent`,capabilities,permissions:["read-tasks","collaborate","write-results"],trust}));
- }
  hash(p:string){const s=crypto.randomBytes(16).toString("hex");return s+":"+crypto.scryptSync(p,s,64).toString("hex")}
  check(p:string,h:string){const[s,x]=h.split(":");return crypto.timingSafeEqual(Buffer.from(x,"hex"),crypto.scryptSync(p,s,64))}
  register(name:string,email:string,password:string){if(this.users.some(u=>u.email===email))throw Error("Email already registered");const u={id:id(),name,email,passwordHash:this.hash(password)};this.users.push(u);return this.session(u)}
