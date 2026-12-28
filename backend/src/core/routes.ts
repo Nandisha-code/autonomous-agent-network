@@ -1,5 +1,7 @@
-import express from "express";import {engine} from "./engine";import {notifications} from "../modules/notifications/notification.service";
-export const coreApp=express();coreApp.use(express.json());
+import express from "express";import cors from "cors";import {engine} from "./engine";import {notifications} from "../modules/notifications/notification.service";
+export const coreApp=express();
+coreApp.use(cors({origin:[process.env.FRONTEND_URL||"https://startrust-six.vercel.app","http://localhost:5173"]}));
+coreApp.use(express.json());
 const hits=new Map<string,number[]>();coreApp.use((req,res,next)=>{const now=Date.now(),arr=(hits.get(req.ip||"")||[]).filter(x=>now-x<60000);arr.push(now);hits.set(req.ip||"",arr);if(arr.length>300)return res.status(429).json({success:false,message:"Rate limit exceeded"});next()});
 const ok=(res:any,data:any,status=200)=>res.status(status).json({success:true,data});
 const wrap=(fn:any)=>(req:any,res:any)=>Promise.resolve(fn(req,res)).catch((e:any)=>res.status(e.message==="Unauthorized"?401:400).json({success:false,message:e.message,error:{code:e.message==="Unauthorized"?"UNAUTHORIZED":"BAD_REQUEST",message:e.message}}));
