@@ -11,7 +11,7 @@ import { api, notify } from "@/lib/api";
 import { cn } from "@/lib/utils";
 
 const schema = z.object({
-  name: z.string().min(2, "Enter your name"),
+  name: z.string().optional(),
   email: z.string().email("Enter a valid email"),
   password: z.string().min(6, "Minimum 6 characters"),
 });
@@ -25,12 +25,16 @@ const features = [
 export function AuthPage({ initialMode = "login", onLogin }: { initialMode?: "login" | "register"; onLogin: (u: any) => void }) {
   const [mode, setMode] = useState(initialMode);
   const [show, setShow] = useState(false);
-  const { register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<Values>({
+  const { register, handleSubmit, reset, setError, formState: { errors, isSubmitting } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: "", email: "", password: "" },
   });
 
   async function submit(values: Values) {
+    if (mode === "register" && (!values.name || values.name.trim().length < 2)) {
+      setError("name", { message: "Enter your name" });
+      return;
+    }
     try {
       const data = await notify(
         api(`/auth/${mode}`, { method: "POST", body: JSON.stringify(values) }),
@@ -96,7 +100,7 @@ export function AuthPage({ initialMode = "login", onLogin }: { initialMode?: "lo
               <label className="flex items-center gap-2"><input type="checkbox" defaultChecked className="h-4 w-4 accent-success" />Remember me</label>
               <button type="button" className="font-semibold text-success" onClick={() => setMode("register")}>Forgot password?</button></div>}
 
-            <Button className="w-full rounded-xl" size="lg" disabled={isSubmitting}>
+            <Button type="submit" className="w-full rounded-xl" size="lg" disabled={isSubmitting}>
               <Sparkles size={17} />{mode === "login" ? "Sign in →" : "Create account →"}</Button>
             <p className="text-center text-xs font-semibold tracking-widest text-muted-foreground">🛡 SECURE ACCESS</p>
             <p className="text-center text-sm text-muted-foreground">Demo account is available from the project README</p>
