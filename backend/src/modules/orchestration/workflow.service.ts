@@ -4,10 +4,11 @@ import { AppError } from "../../utils/app-error";
 import { understand } from "../tasks/task-understanding.service";
 import { executeForWorkflow } from "../agent-runtime/runtime.service";
 import { recalculate, recordReputationEvent } from "../reputation/reputation.service";
-import { checkAllOutputs } from "../verification/output.checker";
+import { checkCombinedOutputs } from "../verification/output.checker";
 import { recordPenalty } from "../security/security.service";
 import { selectTeam } from "../discovery/selection";
 import { notifyUser } from "../notifications/notification.service";
+import { trustByAgent } from "../agents/agent.presenter";
 
 type WorkflowEvaluation = { approved: boolean; summary: string; qualityScore: number; missingOutputs: string[]; criteriaResults: { criterion: string; passed: boolean; reason: string }[] };
 
@@ -24,10 +25,10 @@ export async function autoRun(taskId: string, ownerId: string) {
 
   const { task } = await understand(taskId, ownerId);
   const requiredCapabilities = task.capabilities.map((capability) => capability.toLowerCase());
-  const candidates = await prisma.agent.findMany({ where: { status: "ACTIVE" }, include: { identity: true } });
-  const reputation = await prisma.reputationSnapshot.findMany({ where: { agentId: { in: candidates.map((agent) => agent.id) } }, orderBy: { createdAt: "desc" } });
-  const reputationByAgent = new Map<string, number>();
-  for (const snapshot of reputation) if (!reputationByAgent.has(snapshot.agentId)) reputationByAgent.set(snapshot.agentId, snapshot.score);
+  // Execution requires a verified identity, so selection must too —
+  // otherwise an unverified agent is picked and the run dies mid-flight.
+  const candidates = await prisma.agent.findMany({ where: { status: "ACTIVE", identity: { status: "VERIFIED" } }, include: { identity: true } });
+  const reputationByAgent = await trustByAgent(candidates.map((agent) => agent.id));
   // Shared selection: capability 70% + trust 15% + verified 10% +
   // availability 5%; zero capability match is ineligible, verified is a
   // score component (not a gate, so newly registered agents can be
@@ -89,20 +90,24 @@ export async function autoRun(taskId: string, ownerId: string) {
   }
 
   const localEvaluation = (): WorkflowEvaluation => {
-    const checks = checkAllOutputs(task, outputs.map((o) => o.output));
-    const passed = checks.every((c) => c.passed);
-    return { approved: passed, summary: passed ? "All agent outputs contain the required sections." : "Some outputs missed required sections.", qualityScore: passed ? 90 : 40, missingOutputs: checks.flatMap((c) => c.missing), criteriaResults: checks.map((c, i) => ({ criterion: `stage-${i + 1}`, passed: c.passed, reason: c.reason })) };
+    const combined = checkCombinedOutputs(task, outputs.map((o) => o.output));
+    return { approved: combined.passed, summary: combined.reason, qualityScore: combined.passed ? 90 : 40, missingOutputs: combined.missing, criteriaResults: [{ criterion: "combined-deliverable", passed: combined.passed, reason: combined.reason }] };
   };
   const evaluation = llmConfigured() ? await json<WorkflowEvaluation>([
     { role: "system", content: "You are the AgentTrust verification engine. Evaluate every output against the acceptance criteria. Return JSON with approved boolean, summary, qualityScore from 0 to 100, missingOutputs array, and criteriaResults array containing criterion, passed boolean and reason. Do not approve missing or incomplete work." },
     { role: "user", content: JSON.stringify({ task: { title: task.title, description: task.description, acceptanceCriteria: task.acceptanceCriteria }, outputs }) },
   ]).catch(() => localEvaluation()) : localEvaluation();
-  const outputChecks = checkAllOutputs(task, outputs.map((output) => output.output));
-  const approved = Boolean(evaluation.approved) && evaluation.missingOutputs.length === 0 && outputChecks.every((check) => check.passed);
-  for (const [index, check] of outputChecks.entries()) if (!check.passed) await recordPenalty(outputs[index].agentId, "CONFIRMED_BAD_WORK", -15, { reason: check.reason, missing: check.missing, taskId }, outputs[index].assignmentId);
+  const combinedCheck = checkCombinedOutputs(task, outputs.map((output) => output.output));
+  const outputChecks = [combinedCheck];
+  const approved = Boolean(evaluation.approved) && evaluation.missingOutputs.length === 0 && combinedCheck.passed;
+  // Penalise only an agent that returned no usable output. A combined
+  // coverage miss or an LLM rejection is a task-level "needs review"
+  // state for the owner to approve/re-run, not proof every agent did
+  // bad work.
+  for (const index of combinedCheck.emptyStages)
+    await recordPenalty(outputs[index].agentId, "CONFIRMED_BAD_WORK", -15, { reason: "Agent returned no usable output.", taskId }, outputs[index].assignmentId);
   if (approved) for (const output of outputs) {
-    await recordReputationEvent(output.agentId, "SUCCESSFUL_VERIFIED_TASK", 10, { taskId }, output.assignmentId);
-    if (evaluation.qualityScore >= 85) await recordReputationEvent(output.agentId, "HIGH_QUALITY_RESULT", 5, { taskId, qualityScore: evaluation.qualityScore }, output.assignmentId);
+    await recordReputationEvent(output.agentId, "SUCCESSFUL_VERIFIED_TASK", 5, { taskId }, output.assignmentId);
   }
   await prisma.$transaction(async (tx) => {
     await tx.verification.upsert({ where: { taskId }, create: { taskId, status: approved ? "APPROVED" : "REJECTED", criteria: { text: task.acceptanceCriteria }, summary: evaluation.summary }, update: { status: approved ? "APPROVED" : "REJECTED", summary: evaluation.summary } });
@@ -113,6 +118,6 @@ export async function autoRun(taskId: string, ownerId: string) {
     await tx.auditLog.create({ data: { actorId: ownerId, taskId, eventType: approved ? "WORKFLOW_VERIFIED" : "WORKFLOW_VERIFICATION_FAILED", metadata: { evaluation, outputChecks } as never } });
   });
   await Promise.all(selected.map(({ agent }) => recalculate(agent.id)));
-  notifyUser(ownerId, approved ? "Task completed" : "Task needs review", task.title, approved ? "success" : "warning", "/tasks");
-  return { taskId, status: approved ? "COMPLETED" : "READY", selectedAgents: selected.map(({ agent, matched, capability, match, score, reason, reputationScore }) => ({ id: agent.id, name: agent.name, capability, matchedCapabilities: matched, match, score, reason, reputationScore })), evaluation, outputChecks, outputs };
+  notifyUser(ownerId, approved ? "Task completed" : "Task needs review", approved ? task.title : `${task.title} — open Tasks to approve the deliverable or re-run it.`, approved ? "success" : "warning", "/tasks");
+  return { taskId, status: approved ? "COMPLETED" : "READY", needsReview: !approved, selectedAgents: selected.map(({ agent, matched, capability, match, score, reason, reputationScore }) => ({ id: agent.id, name: agent.name, capability, matchedCapabilities: matched, match, score, reason, reputationScore })), evaluation, outputChecks, outputs };
 }
