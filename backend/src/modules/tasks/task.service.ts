@@ -11,8 +11,8 @@ type TaskStatus =
   | "COMPLETED"
   | "CANCELLED";
 const transitions: Record<string, TaskStatus[]> = {
-  DRAFT: ["READY", "RUNNING", "CANCELLED"],
-  READY: ["RUNNING", "CANCELLED"],
+  DRAFT: ["READY", "RUNNING", "PAUSED", "CANCELLED"],
+  READY: ["RUNNING", "PAUSED", "CANCELLED"],
   RUNNING: ["PAUSED", "COMPLETED", "CANCELLED"],
   PAUSED: ["RUNNING", "CANCELLED"],
   COMPLETED: [],
@@ -21,14 +21,13 @@ const transitions: Record<string, TaskStatus[]> = {
 
 async function owned(id: string, ownerId: string) {
   const task = await prisma.task.findUnique({ where: { id } });
-  if (!task) throw new AppError("Task not found", 404, "NOT_FOUND");
-  if (task.ownerId !== ownerId)
-    throw new AppError("You do not have access to this task", 403, "FORBIDDEN");
+  if (!task || task.ownerId !== ownerId)
+    throw new AppError("Task not found", 404, "NOT_FOUND");
   return task;
 }
 
 export async function create(ownerId: string, data: Record<string, unknown>) {
-  return prisma.$transaction(async (tx) => {
+  const task = await prisma.$transaction(async (tx) => {
     const task = await tx.task.create({
       data: {
         ...data,
@@ -39,9 +38,10 @@ export async function create(ownerId: string, data: Record<string, unknown>) {
     await tx.taskTimeline.create({
       data: { taskId: task.id, event: "TASK_CREATED", toStatus: "DRAFT" },
     });
-    notifyUser(ownerId, "Task created", `${task.title} was created.`, "task", "/tasks");
     return task;
   });
+  notifyUser(ownerId, "Task created", task.title, "task", "/tasks");
+  return task;
 }
 export const list = (ownerId: string) => repository.findMany(ownerId);
 export async function get(id: string, ownerId: string) {
@@ -54,14 +54,11 @@ export async function update(
   data: Record<string, unknown>,
 ) {
   await owned(id, ownerId);
-  const updated = await repository.update(id, data as never);
-  notifyUser(ownerId, "Task updated", `${updated.title} was updated.`, "info", "/tasks");
-  return updated;
+  return repository.update(id, data as never);
 }
 export async function remove(id: string, ownerId: string) {
   await owned(id, ownerId);
   await repository.remove(id);
-  notifyUser(ownerId, "Task deleted", "A task was removed from your workspace.", "warning", "/tasks");
 }
 
 export async function transition(
@@ -100,7 +97,6 @@ export async function transition(
         toStatus,
       },
     });
-    notifyUser(ownerId, "Task status changed", `${updated.title} is now ${toStatus.toLowerCase()}.`, toStatus === "CANCELLED" ? "warning" : "info", "/tasks");
     return updated;
   });
 }
