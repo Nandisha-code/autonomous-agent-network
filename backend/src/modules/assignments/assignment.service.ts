@@ -1,5 +1,6 @@
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
+import { notifyUser } from "../notifications/notification.service";
 async function owned(id: string, userId: string) {
   const a = await prisma.taskAssignment.findUnique({ where: { id } });
   if (!a) throw new AppError("Assignment not found", 404, "NOT_FOUND");
@@ -37,7 +38,7 @@ export async function create(
       409,
       "DUPLICATE_ASSIGNMENT",
     );
-  return prisma.taskAssignment.create({
+  const assignment = await prisma.taskAssignment.create({
     data: {
       taskId,
       agentId: data.agentId,
@@ -45,6 +46,11 @@ export async function create(
       instructions: data.instructions,
     },
   });
+  notifyUser(userId, "Agent assigned", `An agent was assigned to ${task.title}.`, "info", "/assignments");
+  if (agent.ownerId !== userId) {
+    notifyUser(agent.ownerId, "New task assignment", `You have been assigned to ${task.title}.`, "task", "/assignments");
+  }
+  return assignment;
 }
 export async function list(taskId: string, userId: string) {
   const task = await prisma.task.findUnique({ where: { id: taskId } });
@@ -87,7 +93,9 @@ export async function update(
     ].includes(data.status)
   )
     throw new AppError("Invalid assignment status", 400, "VALIDATION_ERROR");
-  return prisma.taskAssignment.update({ where: { id: a.id }, data });
+  const updated = await prisma.taskAssignment.update({ where: { id: a.id }, data });
+  notifyUser(userId, "Assignment updated", "A task assignment was updated.", "info", "/assignments");
+  return updated;
 }
 export async function respond(
   id: string,
@@ -101,12 +109,17 @@ export async function respond(
       409,
       "INVALID_ASSIGNMENT_STATE",
     );
-  return prisma.taskAssignment.update({
+  const updated = await prisma.taskAssignment.update({
     where: { id },
     data: { status, acceptedAt: status === "ACCEPTED" ? new Date() : null },
   });
+  notifyUser(userId, `Assignment ${status.toLowerCase()}`, `The task assignment was ${status.toLowerCase()}.`, status === "REJECTED" ? "warning" : "success", "/assignments");
+  return updated;
 }
 export async function remove(id: string, userId: string) {
-  await owned(id, userId);
+  const assignment = await owned(id, userId);
   await prisma.taskAssignment.delete({ where: { id } });
+  notifyUser(userId, "Assignment removed", "A task assignment was removed.", "warning", "/assignments");
+  const agent = await prisma.agent.findUnique({ where: { id: assignment.agentId } });
+  if (agent && agent.ownerId !== userId) notifyUser(agent.ownerId, "Assignment removed", "A task assignment was removed.", "warning", "/assignments");
 }
