@@ -26,18 +26,7 @@ export function setNotificationEmitter(emitter: Emitter) {
  */
 class NotificationStore {
   private items: AppNotification[] = [];
-  private seeded = new Set<string>();
-
-  seedFor(userId: string) {
-    if (this.seeded.has(userId)) return;
-    this.seeded.add(userId);
-    this.create(userId, "Welcome to AgentTrust", "Your trusted agent network is ready.", "success", "/");
-    this.create(userId, "3 agents verified", "ProductAnalyst, TechArchitect and DevPlanner are verified.", "info", "/agents");
-    this.create(userId, "Security watch active", "Impersonation, fake reviews and bad work are monitored.", "security", "/security");
-  }
-
   list(userId: string) {
-    this.seedFor(userId);
     const notifications = this.items.filter((n) => n.userId === userId);
     return { notifications, unreadCount: notifications.filter((n) => !n.read).length };
   }
