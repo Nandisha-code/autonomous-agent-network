@@ -1,3 +1,4 @@
+import bcrypt from "bcrypt";
 import { prisma } from "../../config/database";
 import { AppError } from "../../utils/app-error";
 export const profile = (id: string) =>
@@ -67,4 +68,22 @@ export async function deactivate(id: string) {
     where: { userId: id },
     data: { revokedAt: new Date() },
   });
+}
+
+export async function changePassword(
+  id: string,
+  currentPassword: string,
+  newPassword: string,
+) {
+  const user = await prisma.user.findUnique({ where: { id } });
+  if (!user) throw new AppError("User not found", 404, "NOT_FOUND");
+  if (!(await bcrypt.compare(currentPassword || "", user.passwordHash)))
+    throw new AppError("Current password is incorrect", 400, "INVALID_PASSWORD");
+  if (!newPassword || newPassword.length < 6)
+    throw new AppError("New password must be at least 6 characters", 400, "VALIDATION_ERROR");
+  await prisma.user.update({
+    where: { id },
+    data: { passwordHash: await bcrypt.hash(newPassword, 12) },
+  });
+  return { changed: true };
 }

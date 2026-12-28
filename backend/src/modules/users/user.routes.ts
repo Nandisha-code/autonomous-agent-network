@@ -18,6 +18,7 @@ router.patch(
   validate(v.avatarSchema),
   asyncHandler(c.avatar),
 );
+router.post("/me/password", requireAuth, asyncHandler(c.changePassword));
 router.get("/me/agents", requireAuth, asyncHandler(c.agents));
 router.get("/me/tasks", requireAuth, asyncHandler(c.tasks));
 router.get("/:userId", validate(v.idSchema), asyncHandler(c.publicProfile));

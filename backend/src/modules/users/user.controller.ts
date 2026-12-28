@@ -31,6 +31,16 @@ export async function publicAgents(req: Request, res: Response) {
     await service.publicAgents(String(req.params.userId)),
   );
 }
+export async function changePassword(req: Request, res: Response) {
+  return sendResponse(
+    res,
+    await service.changePassword(
+      req.user!.id,
+      req.body.currentPassword,
+      req.body.newPassword,
+    ),
+  );
+}
 export async function deactivate(req: Request, res: Response) {
   await service.deactivate(req.user!.id);
   return sendResponse(res, null);
