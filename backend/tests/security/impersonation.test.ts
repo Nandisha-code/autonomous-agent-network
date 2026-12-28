@@ -1,0 +1,2 @@
+import test from "node:test";import assert from "node:assert/strict";import {Engine} from "../../src/core/engine";
+test("impersonation blocked, attacker penalized not victim",()=>{const e=new Engine();const victim=e.agents[0];const before=victim.trust;const r=e.attack("impersonation");assert.equal(r.succeeded,false);assert.equal(r.status,"BLOCKED");assert.equal(r.reputationImpact,-30);assert.equal(victim.trust,before);const attacker=e.agents.find(a=>a.id===r.attackerId)!;assert.equal(attacker.trust,20)});

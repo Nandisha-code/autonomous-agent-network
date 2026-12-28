@@ -6,7 +6,7 @@ import * as c from "./agent.controller";
 import * as v from "./agent.validation";
 const router = Router();
 router.post("/", requireAuth, validate(v.createSchema), asyncHandler(c.create));
-router.get("/", asyncHandler(c.list));
+router.get("/", requireAuth, asyncHandler(c.list));
 router.get("/:agentId", validate(v.idSchema), asyncHandler(c.get));
 router.patch(
   "/:agentId",

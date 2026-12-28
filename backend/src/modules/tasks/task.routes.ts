@@ -14,6 +14,7 @@ router.patch("/:taskId", validate(v.updateSchema), asyncHandler(c.update));
 router.delete("/:taskId", validate(v.idSchema), asyncHandler(c.remove));
 router.post("/:taskId/start", validate(v.idSchema), asyncHandler(c.start));
 router.post("/:taskId/run", validate(v.idSchema), asyncHandler(c.run));
+router.post("/:taskId/approve", validate(v.idSchema), asyncHandler(c.approve));
 router.post("/:taskId/stop", validate(v.idSchema), asyncHandler(c.stop));
 router.post("/:taskId/understand", validate(v.idSchema), asyncHandler(c.understand));
 router.post("/:taskId/pause", validate(v.idSchema), asyncHandler(c.pause));

@@ -10,6 +10,15 @@
  * - Score = capability match 70% + trust 15% + verified identity 10% +
  *   availability 5%. An agent matching zero required capabilities is
  *   ineligible, however high its trust is.
+ * - Matching is semantic, not just exact-phrase: capabilities are tokenised,
+ *   stemmed and mapped to generic domain concepts (synonyms), so
+ *   "authentication" matches "JWT token management" / "password hashing" /
+ *   "login", and "documentation" matches "OpenAPI specification
+ *   generation" / "changelog updates". A character-trigram fallback covers
+ *   spelling variants. No agent names are involved; the vocabulary is
+ *   generic domain language only. Generic shared words ("technology",
+ *   "development", "design") never match on their own, so
+ *   "technology evaluation" still does not match "technology stack".
  * - The team is the top 3 distinct agents, picked greedily so each new
  *   member covers required skills the team does not cover yet, then
  *   ordered by workflow stage (research -> product -> design ->
@@ -32,6 +41,8 @@ export type SelectionEntry<T extends SelectionCandidate = SelectionCandidate> = 
   /** Primary capability this member is responsible for in the workflow. */
   capability: string;
   matchedCapabilities: string[];
+  /** Non-exact matches explained, e.g. "authentication via jwt token management". */
+  semanticMatches: string[];
   missingCapabilities: string[];
   /** Capability match percentage (matched / required). */
   match: number;
@@ -75,20 +86,26 @@ const EXTRACTION_RULES: [RegExp, string[]][] = [
   [/\bsystem design\b/, ["system design"]],
   [/\b(technology|tech) stack\b/, ["technology stack"]],
   [/\bsecurity\b|\bsecure\b/, ["security"]],
-  [/\bauthentication\b|\bauthorization\b/, ["authentication"]],
+  // Login / registration / passwords / tokens are authentication work.
+  [/\bauthentication\b|\bauthorization\b|\blog ?in\b|\bsign ?(in|up)\b|\bregistration\b|\bpasswords?\b|\bjwt\b|\boauth\b|\bcredentials?\b/, ["authentication"]],
   [/\bvulnerability\b|\bvulnerabilities\b/, ["vulnerability analysis"]],
   [/\bencryption\b/, ["encryption"]],
   [/\bfraud\b/, ["fraud detection"]],
   [/\baudit logs?\b/, ["audit logs"]],
-  [/\bapi design\b/, ["api design"]],
+  [/\bapi design\b|\bendpoints?\b|\broutes?\b/, ["api design"]],
   [/\brest api\b/, ["rest api"]],
+  [/\bdatabase\b|\bpostgres(ql)?\b|\bmysql\b|\bmongodb\b|\bsql\b/, ["database"]],
   // Development / testing / docs
   [/\broadmap\b/, ["development planning"]],
   [/\bdevelopment planning\b|\bdelivery plan\b/, ["development planning"]],
-  [/\btesting\b|\btest strategy\b|\bqa\b/, ["testing"]],
+  [/\bnode(\.js)?\b|\bexpress\b|\bbackend\b|\bserver-side\b/, ["backend development"]],
+  [/\bfrontend\b|\breact(?!\s+native)\b|\bangular\b|\bvue\b/, ["frontend development"]],
+  [/\bandroid\b|\bios\b|\bflutter\b|\breact native\b|\bmobile app\b/, ["mobile development"]],
+  [/\btests?\b|\btesting\b|\btest strategy\b|\bqa\b/, ["testing"]],
   [/\bquality assurance\b/, ["quality assurance"]],
   [/\bautomation\b/, ["automation"]],
-  [/\bdocumentation\b|\breadme\b/, ["documentation"]],
+  [/\bdocumentation\b|\breadme\b|\bopenapi\b|\bswagger\b|\bchangelog\b/, ["documentation"]],
+  [/\bdeploy(ment|ing|ed)?\b|\bci\/cd\b|\brelease pipeline\b/, ["deployment"]],
   [/\btechnical writing\b/, ["technical writing"]],
   [/\bcoding\b|\bcode generation\b/, ["coding"]],
 ];
@@ -114,37 +131,233 @@ const STAGE: Record<string, number> = {
   encryption: 3, "fraud detection": 3, "audit logs": 3,
   "api design": 3, "rest api": 3,
   "development planning": 4, roadmap: 4, delivery: 4, coding: 4,
-  testing: 4, "quality assurance": 4, automation: 4,
-  documentation: 4, "technical writing": 4,
+  "backend development": 4, "frontend development": 4, "mobile development": 4,
+  database: 4, testing: 4, "quality assurance": 4, automation: 4,
+  documentation: 4, "technical writing": 4, deployment: 4,
 };
 export const capabilityStage = (capability: string) => STAGE[normalize(capability)] ?? 2;
 
 /**
- * A required capability matches an agent capability when they are equal or
- * one contains the other as a whole phrase ("research" matches
- * "market research"). Partial word overlap does not match, so
- * "technology evaluation" never matches "technology stack".
+ * Semantic matching. A required capability matches an agent capability at
+ * one of these strengths (best wins):
+ *   1    exact ("authentication" = "authentication")
+ *   0.4  whole-phrase containment ("research" in "market research",
+ *        "authentication" in "authentication flow testing")
+ *   0.35 same generic domain concept / synonyms ("authentication" ~
+ *        "jwt token management", "password hashing", "login";
+ *        "documentation" ~ "openapi specification generation",
+ *        "changelog updates"; "testing" ~ "postman collection execution")
+ *   0.3  shared significant stemmed token ("fraud detection" ~
+ *        "fraud controls", "audit logs" ~ "audit logging")
+ *   0.25 fuzzy spelling variant (character-trigram similarity)
+ * Generic words (technology, development, design, system, user, ...)
+ * never match on their own, so "technology evaluation" does not match
+ * "technology stack" and "ui design" does not match "system design".
+ * The concept vocabulary is generic domain language — no agent names.
  */
-export function capabilityMatches(required: string, owned: string): boolean {
+const GENERIC_WORDS = [
+  "technology", "tech", "development", "design", "system", "user", "users",
+  "management", "engineering", "software", "application", "app", "platform",
+  "service", "services", "solution", "solutions", "support", "general",
+  "advanced", "capability", "capabilities", "agent", "agents", "work",
+  "task", "tasks", "flow", "environment", "configuration", "generation",
+  "integration", "handling", "update", "updates", "check", "checks",
+  "verification", "specification", "analysis", "planning", "the", "and", "for", "with",
+];
+
+/** Light stemming: testing->test, documentation->document, endpoints->endpoint. */
+export function stemToken(token: string): string {
+  let word = token.toLowerCase();
+  if (word === "nodejs") return "node";
+  if (word.length > 4 && word.endsWith("ies")) word = `${word.slice(0, -3)}y`;
+  else if (word.length > 6 && word.endsWith("ation")) word = word.slice(0, -5);
+  else if (word.length > 5 && word.endsWith("ing")) {
+    word = word.slice(0, -3);
+    if (/(.)\1$/.test(word)) word = word.slice(0, -1); // scanning -> scan
+    else if (/[^aeiou][aeiou][^aeiouwxy]$/.test(word)) word = `${word}e`; // routing -> route
+  } else if (word.length > 5 && word.endsWith("ment")) word = word.slice(0, -4);
+  else if (word.length > 4 && word.endsWith("es")) word = word.slice(0, -2);
+  else if (word.length > 3 && word.endsWith("s") && !word.endsWith("ss")) word = word.slice(0, -1);
+  return word;
+}
+
+/** Generic words in both raw and stemmed form (development -> develop). */
+const GENERIC_TOKENS = new Set([
+  ...GENERIC_WORDS,
+  ...GENERIC_WORDS.map(stemToken),
+]);
+
+export function capabilityTokens(value: string): string[] {
+  return normalize(value)
+    .replace(/node\.js/g, "nodejs")
+    .split(/[^a-z0-9+#]+/)
+    .filter(Boolean)
+    .map(stemToken);
+}
+
+/**
+ * Generic domain concepts and the words that signal them. Both the
+ * required capability and an agent capability are mapped to concepts;
+ * sharing a concept is a semantic match. Trigger words are stemmed the
+ * same way as capability tokens.
+ */
+const CONCEPT_TRIGGERS: Record<string, string[]> = {
+  auth: ["auth", "authentication", "authorization", "login", "logout", "signin", "signup", "registration", "register", "password", "credential", "credentials", "jwt", "oauth", "session", "token", "hashing", "hash", "bcrypt", "sso", "otp"],
+  security: ["security", "secure", "vulnerability", "vulnerabilities", "owasp", "threat", "threats", "penetration", "pentest", "firewall", "malware", "phishing"],
+  documentation: ["documentation", "docs", "doc", "openapi", "swagger", "readme", "changelog", "manual", "documenting"],
+  api: ["api", "endpoint", "endpoints", "route", "routes", "routing", "rest", "http", "https", "webhook", "webhooks", "gateway", "graphql", "grpc"],
+  backend: ["backend", "node", "nodejs", "express", "server", "nestjs", "django", "flask", "spring", "laravel", "rails", "fastapi", "php"],
+  frontend: ["frontend", "react", "angular", "vue", "html", "css", "browser", "svelte"],
+  database: ["database", "db", "sql", "postgres", "postgresql", "mysql", "mongodb", "redis", "sqlite", "prisma"],
+  testing: ["test", "tests", "testing", "qa", "postman", "validation", "validate", "validating", "jest", "cypress", "playwright", "selenium"],
+  quality: ["quality", "qa"],
+  automation: ["automation", "automated", "automating", "pipeline", "ci", "cd"],
+  deployment: ["deployment", "deploy", "deploying", "deployed", "release", "staging", "hosting", "docker", "kubernetes"],
+  devops: ["devops", "docker", "kubernetes", "aws", "azure", "gcp", "cloud", "terraform", "pipeline", "ci", "cd"],
+  research: ["research", "researcher", "researchers", "competitor", "competitors", "survey", "surveys"],
+  analysis: ["analysis", "analyst", "analytics", "analyse", "analyze"],
+  product: ["product", "feature", "features", "requirement", "requirements", "backlog", "prioritization"],
+  planning: ["planner", "roadmap", "delivery", "milestone", "milestones", "schedule", "scheduling", "sprint"],
+  architecture: ["architecture", "architectural", "microservices", "scalability", "infrastructure", "distributed"],
+  stack: ["stack"],
+  ui: ["ui", "ux", "interface", "wireframe", "wireframes", "figma", "prototype", "prototyping", "mockup", "mockups"],
+  data: ["data", "dataset", "datasets", "etl", "warehouse"],
+  ai: ["ai", "ml", "llm", "embedding", "embeddings", "rag", "nlp", "chatbot", "chatbots"],
+  mobile: ["mobile", "android", "ios", "flutter", "kotlin", "swift"],
+  fraud: ["fraud", "fraudulent", "scam", "scams"],
+  encryption: ["encryption", "encrypt", "encrypted", "cryptography", "cipher", "hashing", "hash"],
+  audit: ["audit", "auditing", "logging", "logs", "log", "traceability"],
+  writing: ["writing", "writer", "content", "copywriting", "blog", "article", "articles"],
+  marketing: ["marketing", "seo", "campaign", "campaigns", "branding", "brand", "advertising"],
+  finance: ["finance", "financial", "accounting", "payment", "payments", "billing", "invoice", "invoices"],
+  coding: ["coding", "code", "programming", "programmer", "implementation", "implement", "implementing"],
+};
+
+/** Multi-word phrases that signal a concept their tokens alone do not. */
+const CONCEPT_PHRASES: [string, string][] = [
+  ["system design", "architecture"],
+  ["machine learning", "ai"],
+  ["react native", "mobile"],
+  ["social media", "marketing"],
+  ["rate limiting", "security"],
+  ["quality assurance", "quality"],
+  ["quality assurance", "testing"],
+  ["technology stack", "stack"],
+  ["development planning", "planning"],
+  ["tech stack", "stack"],
+];
+
+const STEMMED_TRIGGERS = new Map<string, Set<string>>(
+  Object.entries(CONCEPT_TRIGGERS).map(([concept, words]) => [
+    concept,
+    new Set(words.map(stemToken)),
+  ]),
+);
+
+export function capabilityConcepts(value: string): Set<string> {
+  const tokens = new Set(capabilityTokens(value));
+  const concepts = new Set<string>();
+  for (const [concept, triggers] of STEMMED_TRIGGERS) {
+    if ([...triggers].some((trigger) => tokens.has(trigger))) concepts.add(concept);
+  }
+  const phrase = ` ${normalize(value)} `;
+  for (const [text, concept] of CONCEPT_PHRASES) {
+    if (phrase.includes(` ${text} `) || phrase.includes(` ${text}`)) concepts.add(concept);
+  }
+  return concepts;
+}
+
+/**
+ * Concepts that define a required capability: those signalled by its
+ * first word (plus phrase concepts). "product planning" is defined by
+ * product, so "development planning" does not match it through the
+ * shared secondary word; "backend development" is defined by backend.
+ * When the first word signals nothing ("user research", "development
+ * planning"), every concept of the phrase counts.
+ */
+export function primaryConcepts(value: string): Set<string> {
+  const all = capabilityConcepts(value);
+  const first = capabilityTokens(value)[0];
+  const primary = new Set<string>();
+  if (first) {
+    for (const [concept, triggers] of STEMMED_TRIGGERS) {
+      if (triggers.has(first)) primary.add(concept);
+    }
+  }
+  const phrase = ` ${normalize(value)} `;
+  for (const [text, concept] of CONCEPT_PHRASES) {
+    if (phrase.includes(` ${text} `) || phrase.includes(` ${text}`)) primary.add(concept);
+  }
+  return primary.size ? primary : all;
+}
+
+function trigrams(word: string): Set<string> {
+  const padded = `  ${word} `;
+  const grams = new Set<string>();
+  for (let i = 0; i + 3 <= padded.length; i++) grams.add(padded.slice(i, i + 3));
+  return grams;
+}
+
+function fuzzyTokenMatch(a: string, b: string): boolean {
+  if (a.length < 5 || b.length < 5 || Math.abs(a.length - b.length) > 3) return false;
+  const gramsA = trigrams(a);
+  const gramsB = trigrams(b);
+  const shared = [...gramsA].filter((gram) => gramsB.has(gram)).length;
+  return (2 * shared) / (gramsA.size + gramsB.size) >= 0.7;
+}
+
+/** Strength 0-1 of one owned capability against one required capability. */
+export function matchStrength(required: string, owned: string): number {
   const want = normalize(required);
   const have = normalize(owned);
-  if (!want || !have) return false;
-  return have === want || ` ${have} `.includes(` ${want} `) || ` ${want} `.includes(` ${have} `);
+  if (!want || !have) return 0;
+  if (have === want) return 1;
+  if (` ${have} `.includes(` ${want} `) || ` ${want} `.includes(` ${have} `)) return 0.4;
+  const wantConcepts = primaryConcepts(want);
+  const haveConcepts = capabilityConcepts(have);
+  if ([...wantConcepts].some((concept) => haveConcepts.has(concept))) return 0.35;
+  const wantTokens = capabilityTokens(want).filter((token) => !GENERIC_TOKENS.has(token));
+  const haveTokens = capabilityTokens(have).filter((token) => !GENERIC_TOKENS.has(token));
+  if (wantTokens.some((token) => haveTokens.includes(token))) return 0.3;
+  if (wantTokens.some((token) => haveTokens.some((other) => fuzzyTokenMatch(token, other)))) return 0.25;
+  return 0;
+}
+
+export function capabilityMatches(required: string, owned: string): boolean {
+  return matchStrength(required, owned) > 0;
 }
 
 export function matchedCapabilities(required: string[], owned: string[]): string[] {
   return required.filter((capability) => owned.some((cap) => capabilityMatches(capability, cap)));
 }
 
+/** Owned capabilities that semantically (not exactly) cover a requirement. */
+export function semanticMatches(required: string[], owned: string[]): string[] {
+  const notes: string[] = [];
+  for (const capability of required) {
+    if (owned.some((cap) => normalize(cap) === normalize(capability))) continue;
+    const via = owned.filter((cap) => matchStrength(capability, cap) > 0).slice(0, 3);
+    if (via.length) notes.push(`${capability} via ${via.join(", ")}`);
+  }
+  return notes;
+}
+
 /**
- * Match credit per required capability: 1 for an exact capability, 0.25 for
- * a containment match, so a specialist ("user research") outranks a
- * generalist ("research") for the same requirement.
+ * Match credit per required capability: the best single strength, plus
+ * 0.1 for each additional owned capability covering the same requirement
+ * (capped at 0.9), so an agent with JWT + password-hashing evidence
+ * outranks one with a single passing mention. Exact stays 1, so a
+ * specialist ("user research") still outranks a generalist ("research").
  */
 export function matchCredit(required: string[], owned: string[]): number {
   return required.reduce((sum, capability) => {
-    if (owned.some((cap) => normalize(cap) === normalize(capability))) return sum + 1;
-    return owned.some((cap) => capabilityMatches(capability, cap)) ? sum + 0.25 : sum;
+    const strengths = owned
+      .map((cap) => matchStrength(capability, cap))
+      .filter((strength) => strength > 0);
+    if (!strengths.length) return sum;
+    const best = Math.max(...strengths);
+    if (best >= 1) return sum + 1;
+    return sum + Math.min(0.9, best + 0.1 * (strengths.length - 1));
   }, 0);
 }
 
@@ -168,12 +381,14 @@ function toEntry<T extends SelectionCandidate>(
 ): SelectionEntry<T> {
   const { matched, capabilityRatio, trust, score } = selectionScore(candidate, required);
   const match = Math.round(capabilityRatio * 100);
+  const semantic = semanticMatches(required, candidate.capabilities);
   return {
     agent: candidate,
     agentId: candidate.id,
     name: candidate.name,
     capability: primary,
     matchedCapabilities: matched,
+    semanticMatches: semantic,
     missingCapabilities: required.filter((capability) => !matched.includes(capability)),
     match,
     score,
@@ -183,7 +398,8 @@ function toEntry<T extends SelectionCandidate>(
       `Matched ${matched.join(", ") || "no required capability"} ` +
       `(${match}% capability match, score ${score}: capability 70% + trust ${trust} 15% + ` +
       `${candidate.verified ? "verified identity" : "unverified identity"} 10% + ` +
-      `${candidate.available === false ? "unavailable" : "available"} 5%)`,
+      `${candidate.available === false ? "unavailable" : "available"} 5%)` +
+      (semantic.length ? ` Semantic: ${semantic.join("; ")}.` : ""),
   };
 }
 
@@ -234,9 +450,12 @@ export function selectTeam<T extends SelectionCandidate>(
     pool.forEach((entry, index) => {
       const newlyCovered = entry.matchedCapabilities.filter((cap) => !covered.has(cap));
       // Same weights, but the capability component rewards covering skills
-      // the team does not have yet, so members complement each other.
+      // the team does not have yet, so members complement each other. A
+      // small total-relevance term breaks ties toward the agent with the
+      // strongest overall semantic evidence for this task.
       const value =
         (matchCredit(newlyCovered, entry.agent.capabilities) / required.length) * 70 +
+        (matchCredit(required, entry.agent.capabilities) / required.length) * 7 +
         (entry.trust / 100) * 15 +
         (entry.verified ? 10 : 0) +
         (entry.agent.available === false ? 0 : 5);
@@ -247,16 +466,21 @@ export function selectTeam<T extends SelectionCandidate>(
     });
     const [entry] = pool.splice(bestIndex, 1);
     const newlyCovered = entry.matchedCapabilities.filter((cap) => !covered.has(cap));
-    const exactCovered = newlyCovered.filter((cap) =>
-      entry.agent.capabilities.some((owned) => normalize(owned) === cap),
-    );
-    const exactMatched = entry.matchedCapabilities.filter((cap) =>
-      entry.agent.capabilities.some((owned) => normalize(owned) === cap),
-    );
-    entry.capability = exactCovered[0] ?? exactMatched[0] ?? newlyCovered[0] ?? entry.matchedCapabilities[0];
-    // Only exact matches count as covering a skill; a containment match
-    // ("research" for "user research") leaves room for a specialist.
-    exactCovered.forEach((cap) => covered.add(cap));
+    // Primary responsibility: the newly covered capability this agent
+    // matches most strongly (exact > containment > semantic).
+    const strongest = (caps: string[]) =>
+      [...caps].sort(
+        (a, b) =>
+          matchCredit([b], entry.agent.capabilities) - matchCredit([a], entry.agent.capabilities),
+      )[0];
+    entry.capability =
+      strongest(newlyCovered) ?? strongest(entry.matchedCapabilities) ?? entry.matchedCapabilities[0];
+    // A strong match (exact, or several semantic signals) covers the
+    // skill; a weak single semantic/containment match does not block a
+    // specialist for that skill from joining the team.
+    newlyCovered
+      .filter((cap) => matchCredit([cap], entry.agent.capabilities) >= 0.5)
+      .forEach((cap) => covered.add(cap));
     picked.push({ entry, order: picked.length });
   }
 

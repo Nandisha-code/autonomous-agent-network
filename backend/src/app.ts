@@ -54,6 +54,13 @@ app.use("/api/v1/monitoring", monitoringRoutes);
 app.use("/api/v1/audit-logs", auditRoutes);
 app.use("/api/v1/dashboard", dashboardRoutes);
 app.use("/api/v1/notifications", notificationRoutes);
+app.use((_req, res) => {
+  res.status(404).json({
+    success: false,
+    message: "Route not found",
+    error: { code: "NOT_FOUND", message: "Route not found" },
+  });
+});
 app.use(errorMiddleware);
 
 export default app;

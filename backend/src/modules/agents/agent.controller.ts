@@ -8,7 +8,7 @@ export async function list(req: Request, res: Response) {
   return sendResponse(res, await service.list(req.user?.id));
 }
 export async function get(req: Request, res: Response) {
-  return sendResponse(res, await service.get(String(req.params.agentId)));
+  return sendResponse(res, await service.get(String(req.params.agentId), req.user?.id));
 }
 export async function update(req: Request, res: Response) {
   return sendResponse(
@@ -17,8 +17,10 @@ export async function update(req: Request, res: Response) {
   );
 }
 export async function remove(req: Request, res: Response) {
-  await service.remove(String(req.params.agentId), req.user!.id);
-  return sendResponse(res, null);
+  return sendResponse(
+    res,
+    await service.remove(String(req.params.agentId), req.user!.id),
+  );
 }
 export async function status(req: Request, res: Response) {
   return sendResponse(

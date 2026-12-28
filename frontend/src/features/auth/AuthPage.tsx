@@ -37,8 +37,8 @@ export function AuthPage({ initialMode = "login", onLogin }: { initialMode?: "lo
         mode === "login" ? "Signing in…" : "Creating your workspace…",
         mode === "login" ? "Welcome back to AgentTrust" : "Workspace created — welcome!",
       );
-      localStorage.setItem("StarTrust_token", data.accessToken);
-      localStorage.setItem("StarTrust_user", JSON.stringify(data.user));
+      localStorage.setItem("agenttrust_token", data.accessToken);
+      localStorage.setItem("agenttrust_user", JSON.stringify(data.user));
       onLogin(data.user);
     } catch { /* toast already shows the backend message */ }
   }

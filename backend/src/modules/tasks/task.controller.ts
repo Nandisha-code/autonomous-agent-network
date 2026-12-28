@@ -82,3 +82,7 @@ export async function stop(req: Request, res: Response) {
   }
   return sendResponse(res, await service.transition(id(req), req.user!.id, "CANCELLED"));
 }
+
+export async function approve(req: Request, res: Response) {
+  return sendResponse(res, await service.approve(id(req), req.user!.id));
+}

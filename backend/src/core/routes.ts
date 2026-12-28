@@ -9,14 +9,14 @@ coreApp.get("/api/health",(_req,res)=>ok(res,{status:"ok",mode:process.env.AGENT
 coreApp.post("/api/v1/auth/register",wrap((req:any,res:any)=>ok(res,engine.register(req.body.name,req.body.email,req.body.password),201)));
 coreApp.post("/api/v1/auth/login",wrap((req:any,res:any)=>ok(res,engine.login(req.body.email,req.body.password))));
 coreApp.get("/api/v1/dashboard/overview",wrap((req:any,res:any)=>{const u=auth(req);const mine=engine.tasks.filter(t=>t.ownerId===u.id);const active=engine.agents.filter(a=>a.status==="ACTIVE");ok(res,{totalAgents:active.length,activeAgents:active.length,totalTasks:mine.length,runningTasks:mine.filter(t=>t.status==="RUNNING").length,completedTasks:mine.filter(t=>t.status==="COMPLETED").length,trustScore:active.length?Math.round(active.reduce((s,a)=>s+a.trust,0)/active.length):0,securityIncidents:engine.events.length,recentActivity:engine.audit.slice(0,8)})}));
-coreApp.get("/api/v1/dashboard/agents",wrap((req:any,res:any)=>{auth(req);ok(res,engine.agents.map(a=>engine.publicAgent(a)))}));
-coreApp.get("/api/v1/dashboard/tasks",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.tasks.filter(t=>t.ownerId===u.id))}));
+coreApp.get("/api/v1/dashboard/agents",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.agents.map(a=>engine.publicAgent(a,u.id)))}));
+coreApp.get("/api/v1/dashboard/tasks",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.tasks.filter(t=>t.ownerId===u.id).map(t=>({...t,needsReview:t.status==="FAILED"&&Boolean(t.deliverable),team:t.team.map(m=>{const a=engine.agents.find(x=>x.id===m.agentId);return{...m,ownerId:a?.ownerId,isOwner:a?.ownerId===u.id}})})))}));
 coreApp.get("/api/v1/auth/me",wrap((req:any,res:any)=>{const u=auth(req);ok(res,{id:u.id,name:u.name,email:u.email})}));
 coreApp.get("/api/v1/users/me",wrap((req:any,res:any)=>{const u=auth(req);ok(res,{id:u.id,name:u.name,email:u.email,bio:u.bio||"",avatarUrl:u.avatarUrl||null})}));
 coreApp.patch("/api/v1/users/me",wrap((req:any,res:any)=>ok(res,engine.updateProfile(auth(req).id,req.body||{}))));
 coreApp.post("/api/v1/users/me/password",wrap((req:any,res:any)=>ok(res,engine.changePassword(auth(req).id,req.body.currentPassword,req.body.newPassword))));
 coreApp.get("/api/v1/tasks",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.tasks.filter(t=>t.ownerId===u.id))}));
-coreApp.get("/api/v1/agents",wrap((req:any,res:any)=>{auth(req);ok(res,engine.agents.map(a=>engine.publicAgent(a)))}));
+coreApp.get("/api/v1/agents",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.agents.filter(a=>a.status==="ACTIVE"||a.ownerId===u.id).map(a=>engine.publicAgent(a,u.id)))}));
 coreApp.post("/api/v1/agents",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.createAgent(u.id,req.body),201)}));
 coreApp.patch("/api/v1/agents/:id",wrap((req:any,res:any)=>ok(res,engine.updateAgent(auth(req).id,req.params.id,req.body||{}))));
 coreApp.patch("/api/v1/agents/:id/status",wrap((req:any,res:any)=>ok(res,engine.setAgentStatus(auth(req).id,req.params.id,req.body.status))));
@@ -24,6 +24,7 @@ coreApp.delete("/api/v1/agents/:id",wrap((req:any,res:any)=>ok(res,engine.delete
 coreApp.post("/api/v1/tasks",wrap((req:any,res:any)=>{const u=auth(req);if(!req.body.title||!req.body.description)throw Error("Title and description required");ok(res,engine.createTask(u.id,req.body.title,req.body.description,req.body.capabilities),201)}));
 coreApp.post("/api/v1/tasks/demo",wrap(async(req:any,res:any)=>{const u=auth(req);const t=engine.createTask(u.id,"VOXORA messaging application","I want to develop a VOXORA messaging application. Prepare its features, technology stack, architecture and development roadmap.");ok(res,await engine.run(t.id),201)}));
 coreApp.post("/api/v1/tasks/:id/run",wrap(async(req:any,res:any)=>{ownTask(req,req.params.id);ok(res,await engine.run(req.params.id))}));
+coreApp.post("/api/v1/tasks/:id/approve",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.approveTask(u.id,req.params.id))}));
 for(const action of ["pause","resume","stop"])coreApp.post(`/api/v1/tasks/:id/${action}`,wrap((req:any,res:any)=>{ownTask(req,req.params.id);ok(res,engine.control(req.params.id,action))}));
 coreApp.get("/api/v1/discovery/search",wrap((req:any,res:any)=>{const u=auth(req);const caps=String(req.query.capabilities||"").split(",").map((x:string)=>x.trim()).filter(Boolean);let task:any=null;if(req.query.taskId)task=ownTask(req,String(req.query.taskId));else if(caps.length)task={capabilities:caps};else task=engine.tasks.find(t=>t.ownerId===u.id);if(!task){ok(res,engine.agents.filter(a=>a.status==="ACTIVE").sort((a,b)=>b.trust-a.trust).map(a=>({agentId:a.id,name:a.name,capability:a.capabilities[0]||"",matchedCapabilities:[],trust:a.trust,match:0,score:a.trust,reason:"Eligible agent. Create a task to see capability-matched ranking.",agent:engine.publicAgent(a)})));return}ok(res,engine.discover(task).map(m=>({...m,agent:engine.publicAgent(engine.agents.find(a=>a.id===m.agentId)!)})))}));
 coreApp.get("/api/v1/tasks/:id/assignments",wrap((req:any,res:any)=>{ok(res,ownTask(req,req.params.id).team)}));
@@ -31,10 +32,11 @@ coreApp.get("/api/v1/orchestration/tasks/:id",wrap((req:any,res:any)=>{ok(res,ow
 coreApp.get("/api/v1/communications/tasks/:id/messages",wrap((req:any,res:any)=>{ok(res,ownTask(req,req.params.id).messages)}));
 coreApp.get("/api/v1/verification/tasks/:id",wrap((req:any,res:any)=>{const t=ownTask(req,req.params.id);ok(res,{taskId:t.id,status:t.status,team:t.team,...engine.verifyOutput(t,t.deliverable?.summary||"")})}));
 coreApp.get("/api/v1/runtime/agents/:id/history",wrap((req:any,res:any)=>{auth(req);ok(res,engine.agents.find(a=>a.id===req.params.id)?.history||[])}));
+coreApp.get(["/api/v1/monitoring/executions","/api/v1/runtime/executions"],wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.tasks.filter(t=>t.ownerId===u.id).flatMap(t=>(t.team||[]).map((m:any)=>({id:`${t.id}:${m.agentId}`,taskId:t.id,taskTitle:t.title,agentId:m.agentId,agentName:m.name,status:m.status,createdAt:t.createdAt}))))}));
 coreApp.get("/api/v1/runtime/overview",wrap((req:any,res:any)=>{auth(req);const msgs=engine.tasks.flatMap(t=>t.messages);ok(res,{events:engine.audit.length,successful:engine.tasks.filter(t=>t.status==="COMPLETED").length,failed:engine.tasks.filter(t=>t.status==="FAILED").length,running:engine.tasks.filter(t=>t.status==="RUNNING").length,messages:msgs.length,blockedAttacks:engine.events.filter(e=>e.status==="BLOCKED").length})}));
 coreApp.get("/api/v1/reviews",wrap((req:any,res:any)=>{auth(req);ok(res,engine.reviews)}));
 coreApp.post("/api/v1/reviews",wrap((req:any,res:any)=>{const u=auth(req);if(req.body.agentId){ok(res,engine.submitReview(u.id,req.body.taskId,req.body.agentId,req.body.rating,req.body.comment),201);return}ok(res,engine.review(req.body.taskId,req.body.reviewerId,req.body.rating,req.body.comment))}));
-coreApp.get("/api/v1/reputation/leaderboard",wrap((req:any,res:any)=>{auth(req);ok(res,[...engine.agents].sort((a,b)=>b.trust-a.trust).map(a=>engine.publicAgent(a)))}));
+coreApp.get("/api/v1/reputation/leaderboard",wrap((req:any,res:any)=>{const u=auth(req);ok(res,[...engine.agents].filter(a=>a.status==="ACTIVE").sort((a,b)=>b.trust-a.trust).map(a=>engine.publicAgent(a,u.id)))}));
 coreApp.get("/api/v1/security/events",wrap((req:any,res:any)=>{auth(req);ok(res,engine.events)}));
 coreApp.post("/api/v1/security/attacks/:type",wrap((req:any,res:any)=>{const u=auth(req);ok(res,engine.attack(req.params.type,u.id))}));
 coreApp.get("/api/v1/audit-logs",wrap((req:any,res:any)=>{auth(req);ok(res,engine.audit)}));
