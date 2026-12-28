@@ -88,6 +88,7 @@ model User {
   createdAt           DateTime                 @default(now())
   updatedAt           DateTime                 @updatedAt
   agents              Agent[]
+  notifications       Notification[]
   sessions            Session[]
   passwordResetTokens PasswordResetToken[]
   emailTokens         EmailVerificationToken[]
@@ -114,7 +115,6 @@ model Task {
   owner              User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   timeline           TaskTimeline[]
   results            TaskResult[]
-  assignments        TaskAssignment[]
 
   @@index([ownerId])
   @@index([status])
@@ -156,8 +156,6 @@ model TaskAssignment {
   updatedAt    DateTime         @updatedAt
   acceptedAt   DateTime?
   completedAt  DateTime?
-  agent        Agent            @relation(fields: [agentId], references: [id], onDelete: Cascade)
-  task         Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@unique([taskId, agentId])
   @@index([taskId, status])
@@ -369,10 +367,24 @@ model Agent {
   updatedAt    DateTime       @updatedAt
   owner        User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   identity     AgentIdentity?
-  assignments  TaskAssignment[]
 
+  @@unique([ownerId, name])
   @@index([ownerId])
   @@index([status])
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  title     String
+  message   String
+  type      String   @default("info")
+  href      String?
+  read      Boolean  @default(false)
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, read, createdAt])
 }
 
 model AgentIdentity {

@@ -15,7 +15,7 @@ const DEMO_AGENTS = [
 ];
 
 async function main() {
-  const email = process.env.SEED_USER_EMAIL || "demo@StarTrust.local";
+  const email = process.env.SEED_USER_EMAIL || "demo@agenttrust.local";
   const password = process.env.SEED_USER_PASSWORD || "demo1234";
   const owner = await prisma.user.upsert({
     where: { email },
@@ -49,16 +49,7 @@ async function main() {
           verifiedAt: new Date(),
         },
       });
-    } else if (agent.identity.status !== "VERIFIED") {
-      await prisma.agentIdentity.update({
-        where: { agentId: agent.id },
-        data: { status: "VERIFIED", verifiedAt: new Date() },
-      });
     }
-    await prisma.agent.update({
-      where: { id: agent.id },
-      data: { status: "ACTIVE", permissions: ["read-tasks", "collaborate", "write-results"] },
-    });
     const snapshot = await prisma.reputationSnapshot.findFirst({ where: { agentId: agent.id } });
     if (!snapshot) {
       await prisma.reputationSnapshot.create({
@@ -67,7 +58,7 @@ async function main() {
     }
     console.log(`seeded agent ${spec.name} (${agent.id}) trust=${spec.trust}`);
   }
-  console.log(`seed complete — login: ${email} / ${password}`);
+  console.log(`seed complete — demo user ${email} (password unchanged if it already existed)`);
 }
 
 main()
