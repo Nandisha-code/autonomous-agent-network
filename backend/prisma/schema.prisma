@@ -114,6 +114,7 @@ model Task {
   owner              User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   timeline           TaskTimeline[]
   results            TaskResult[]
+  assignments        TaskAssignment[]
 
   @@index([ownerId])
   @@index([status])
@@ -155,6 +156,8 @@ model TaskAssignment {
   updatedAt    DateTime         @updatedAt
   acceptedAt   DateTime?
   completedAt  DateTime?
+  agent        Agent            @relation(fields: [agentId], references: [id], onDelete: Cascade)
+  task         Task             @relation(fields: [taskId], references: [id], onDelete: Cascade)
 
   @@unique([taskId, agentId])
   @@index([taskId, status])
@@ -366,6 +369,7 @@ model Agent {
   updatedAt    DateTime       @updatedAt
   owner        User           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   identity     AgentIdentity?
+  assignments  TaskAssignment[]
 
   @@index([ownerId])
   @@index([status])

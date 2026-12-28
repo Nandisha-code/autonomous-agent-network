@@ -49,7 +49,16 @@ async function main() {
           verifiedAt: new Date(),
         },
       });
+    } else if (agent.identity.status !== "VERIFIED") {
+      await prisma.agentIdentity.update({
+        where: { agentId: agent.id },
+        data: { status: "VERIFIED", verifiedAt: new Date() },
+      });
     }
+    await prisma.agent.update({
+      where: { id: agent.id },
+      data: { status: "ACTIVE", permissions: ["read-tasks", "collaborate", "write-results"] },
+    });
     const snapshot = await prisma.reputationSnapshot.findFirst({ where: { agentId: agent.id } });
     if (!snapshot) {
       await prisma.reputationSnapshot.create({
